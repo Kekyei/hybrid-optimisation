@@ -9,7 +9,7 @@
     --bg:#f3f3f3; --surface:#ffffff; --surface2:#fafafa; --text:#1b1b1b;
     --muted:#605e5c; --border:#e1dfdd; --accent:#0f6cbd; --accent-soft:#eaf3fb;
     --on-accent:#ffffff; --neg:#c50f1f; --pos:#107c10; --ribbon:#ffffff;
-    --pv:#e8a33d; --wind:#0f6cbd; --gas:#8a8886; --bess:#8764b8;
+    --pv:#e8a33d; --wind:#0f6cbd; --gas:#8a8886; --bess:#8764b8; --elec:#0e7c86;
   }
   @media (prefers-color-scheme: dark){
     :root{ --bg:#1b1a19; --surface:#252423; --surface2:#2b2a29; --text:#f3f2f1;
@@ -247,7 +247,7 @@ function chartTheme(){
   const cs=getComputedStyle(document.documentElement), v=n=>cs.getPropertyValue(n).trim();
   return {text:v("--text"),muted:v("--muted"),border:v("--border"),surface:v("--surface"),
     accent:v("--accent"),neg:v("--neg"),pv:v("--pv"),wind:v("--accent"),
-    gas:v("--gas"),bess:v("--bess")};
+    gas:v("--gas"),bess:v("--bess"),elec:v("--elec")};
 }
 function axisStyle(c,name){
   return {name,nameLocation:"middle",nameGap:30,
@@ -269,9 +269,12 @@ function dispatchOption(d,c){
     ["gas","Gas",c.gas],["discharge","Battery discharge",c.bess]];
   const data=defs.map(([k])=>Array.from({length:24},(_,h)=>Math.max(0,(d[k]||[])[h]||0)));
   const totals=Array.from({length:24},(_,h)=>data.reduce((t,s)=>t+s[h],0));
+  const elec=Array.from({length:24},(_,h)=>Math.max(0,(d.elec||[])[h]||0));
+  const hasElec=Math.max(...elec,0)>0.05;
   const peak=Math.max(...totals,0), peakH=totals.indexOf(peak);
   const mag=10**Math.floor(Math.log10(Math.max(peak,1)));
-  const yMax=Math.max(mag,Math.ceil(peak*1.15/(mag/2))*(mag/2));
+  const yTop=Math.max(peak,hasElec?Math.max(...elec):0);
+  const yMax=Math.max(mag,Math.ceil(yTop*1.15/(mag/2))*(mag/2));
   return {
     animationDuration:300,animationDurationUpdate:300,
     color:defs.map(x=>x[2]),
@@ -280,14 +283,14 @@ function dispatchOption(d,c){
       textStyle:{color:c.muted,fontSize:12}},
     tooltip:{...tooltipStyle(c),
       formatter:params=>{
-        const total=params.reduce((t,p)=>t+(+p.value||0),0);
+        const total=params.filter(p=>p.seriesName!=="Electrolyser load").reduce((t,p)=>t+(+p.value||0),0);
         const rows=params.map(p=>
           `<div style="display:flex;justify-content:space-between;gap:24px">`+
           `<span>${p.marker}${p.seriesName}</span><b>${fmt(p.value,1)} MW</b></div>`).join("");
         return `<div style="font-weight:600;margin-bottom:4px">${params[0].axisValue}:00</div>`+
           rows+`<div style="display:flex;justify-content:space-between;gap:24px;`+
           `border-top:1px solid ${c.border};margin-top:4px;padding-top:4px">`+
-          `<span>Total</span><b>${fmt(total,1)} MW</b></div>`;
+          `<span>Total generation</span><b>${fmt(total,1)} MW</b></div>`;
       }},
     xAxis:{type:"category",boundaryGap:false,
       data:Array.from({length:24},(_,h)=>String(h).padStart(2,"0")),
@@ -308,7 +311,12 @@ function dispatchOption(d,c){
         label:{show:true,position:"top",distance:6,color:c.text,fontSize:12,
           fontWeight:600,formatter:`Peak ${fmt(peak,0)} MW`},
         data:[{coord:[peakH,peak]}]}}:{})
-    }))
+    })).concat(hasElec?[{
+      name:"Electrolyser load",type:"line",data:elec,symbol:"circle",symbolSize:6,
+      showSymbol:false,smooth:false,z:5,
+      lineStyle:{width:2.5,color:c.elec,type:"dashed"},
+      itemStyle:{color:c.elec},emphasis:{focus:"series"}
+    }]:[])
   };
 }
 function cashflowOption(cf,c){
