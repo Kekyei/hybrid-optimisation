@@ -8,13 +8,13 @@
   :root{
     --bg:#f3f3f3; --surface:#ffffff; --surface2:#fafafa; --text:#1b1b1b;
     --muted:#605e5c; --border:#e1dfdd; --accent:#0f6cbd; --accent-soft:#eaf3fb;
-    --neg:#c50f1f; --pos:#107c10; --ribbon:#ffffff;
-    --pv:#e8a33d; --wind:#0f6cbd; --gas:#8a8886; --bess:#8764b8; --elec:#038387;
+    --on-accent:#ffffff; --neg:#c50f1f; --pos:#107c10; --ribbon:#ffffff;
+    --pv:#e8a33d; --wind:#0f6cbd; --gas:#8a8886; --bess:#8764b8;
   }
   @media (prefers-color-scheme: dark){
     :root{ --bg:#1b1a19; --surface:#252423; --surface2:#2b2a29; --text:#f3f2f1;
       --muted:#a19f9d; --border:#3b3a39; --accent:#4cc2ff; --accent-soft:#12314a;
-      --neg:#f1707b; --pos:#6ccb5f; --ribbon:#252423; }
+      --on-accent:#0b2a42; --neg:#f1707b; --pos:#6ccb5f; --ribbon:#252423; }
   }
   *{box-sizing:border-box}
   body{margin:0;font:14px/1.45 -apple-system,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text)}
@@ -26,23 +26,32 @@
     padding:6px 14px;border-radius:6px 6px 0 0;cursor:pointer}
   nav button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent);
     box-shadow:inset 0 -2px 0 var(--accent);font-weight:600}
-  .ribbon{display:flex;flex-wrap:wrap;gap:16px;background:var(--surface);
+  .ribbon{display:flex;flex-wrap:wrap;gap:16px;align-items:end;background:var(--surface);
     border-bottom:1px solid var(--border);padding:10px 16px}
   .field{display:flex;flex-direction:column;gap:3px}
   .field label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   select{font:inherit;color:var(--text);background:var(--surface2);
     border:1px solid var(--border);border-radius:4px;padding:5px 8px;min-width:150px}
-  main{display:grid;grid-template-columns:250px 1fr 300px;gap:12px;padding:12px 16px;align-items:start}
+  button.action{font:inherit;font-weight:600;cursor:pointer;border-radius:4px;
+    border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);padding:6px 18px}
+  button.action:disabled{opacity:.55;cursor:wait}
+  button.ghost{background:none;color:var(--accent)}
+  main{display:grid;grid-template-columns:270px 1fr 300px;gap:12px;padding:12px 16px;align-items:start}
   @media (max-width:1000px){main{grid-template-columns:1fr}}
   .card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
   .card h2{font-size:12px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
   .group{font-size:11px;font-weight:600;color:var(--accent);margin:10px 0 4px}
   .group:first-of-type{margin-top:0}
-  .param{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--border)}
+  .param{display:flex;justify-content:space-between;align-items:center;gap:8px;
+    padding:3px 0;border-bottom:1px solid var(--border)}
   .param:last-child{border-bottom:0}
-  .param .v{font-variant-numeric:tabular-nums;white-space:nowrap}
-  .param .u{color:var(--muted);font-size:11px}
+  .param input{width:84px;font:inherit;text-align:right;color:var(--text);
+    background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:2px 6px}
+  .param .u{color:var(--muted);font-size:11px;min-width:52px}
+  .param .rm{border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0 2px}
   .empty{color:var(--muted);font-size:13px}
+  .addrow{display:flex;gap:6px;margin-top:10px}
+  .addrow select{flex:1;min-width:0}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
   .kpi{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
   .kpi .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -52,21 +61,25 @@
   th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--border)}
   th:first-child,td:first-child{text-align:left}
   tr:last-child td{border-bottom:0}
+  tr.sel td{font-weight:600;background:var(--accent-soft)}
   .neg{color:var(--neg)}
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
   .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
   section[hidden]{display:none}
-  .wide{padding:12px 16px}
+  .wide{padding:12px 16px;display:grid;gap:12px}
   footer{padding:10px 16px 18px;color:var(--muted);font-size:12px;border-top:1px solid var(--border)}
   a{color:var(--accent)}
-  .status{padding:6px 16px;color:var(--muted);font-size:12px;background:var(--surface);border-top:1px solid var(--border)}
+  .status{padding:6px 16px;color:var(--muted);font-size:12px;background:var(--surface);
+    border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .gloss dt{font-weight:600;margin-top:8px}.gloss dd{margin:2px 0 0;color:var(--muted)}
 </style>
 </head>
 <body>
 <header>
-  <div class="title">Hybrid Optimisation <span>MILP screening · precomputed</span></div>
+  <div class="title">Hybrid Optimisation <span>live engine · screening</span></div>
   <nav role="tablist">
     <button role="tab" aria-selected="true" data-tab="home">Home</button>
+    <button role="tab" aria-selected="false" data-tab="inputs">Inputs</button>
     <button role="tab" aria-selected="false" data-tab="results">Results</button>
     <button role="tab" aria-selected="false" data-tab="compare">Compare</button>
     <button role="tab" aria-selected="false" data-tab="help">Help</button>
@@ -74,123 +87,187 @@
 </header>
 
 <div class="ribbon">
-  <div class="field"><label for="model">Model</label><select id="model"></select></div>
-  <div class="field"><label for="cluster">Cluster</label><select id="cluster"></select></div>
-  <div class="field"><label for="scenario">Scenario</label><select id="scenario"></select></div>
-  <div class="field"><label for="algorithm">Algorithm</label>
-    <select id="algorithm" title="This static demo ships MILP results; other algorithms run in the Python package">
-      <option value="milp">MILP</option>
-    </select></div>
+  <div class="field"><label for="model">Model</label><select id="model" title="The question"></select></div>
+  <div class="field"><label for="cluster">Cluster</label><select id="cluster" title="The asset"></select></div>
+  <div class="field"><label for="scenario">Scenario</label><select id="scenario" title="The world"></select></div>
+  <div class="field"><label for="algorithm">Algorithm</label><select id="algorithm" title="The maths"></select></div>
+  <button class="action" id="run" title="Recalculate with current inputs">Run</button>
+  <button class="action ghost" id="export" title="Download result JSON">Export JSON</button>
+  <a href="https://github.com/Kekyei/hybrid-optimisation" title="Python repo">Python repo</a>
 </div>
 
 <section id="tab-home">
   <main>
-    <div class="card"><h2>Parameters</h2><div id="params"></div></div>
+    <div class="card"><h2>Parameters</h2><div id="params"></div>
+      <div class="addrow"><select id="addparam" title="Add a hypothesis parameter"></select>
+      <button class="action ghost" id="addbtn" title="Add parameter">Add</button></div>
+    </div>
     <div>
       <div class="kpis" id="kpis"></div>
-      <div class="card"><h2>Average day dispatch (MW)</h2><div id="chart"></div>
-        <div class="legend" id="legend"></div></div>
+      <div class="card" style="margin-bottom:12px"><h2>Average day dispatch (MW)</h2>
+        <div id="chart"></div><div class="legend" id="legend"></div></div>
+      <div class="card"><h2>Cash flow (€m/yr)</h2><div id="cashflow"></div></div>
     </div>
     <div>
       <div class="card" style="margin-bottom:12px"><h2>Design</h2><div id="design"></div></div>
+      <div class="card" style="margin-bottom:12px"><h2>Operation</h2><div id="operation"></div></div>
       <div class="card"><h2>Finance</h2><div id="finance"></div></div>
     </div>
   </main>
 </section>
 
+<section id="tab-inputs" hidden><div class="wide">
+  <div class="card"><h2>Inputs</h2><div id="inputs-summary"></div></div>
+</div></section>
+
 <section id="tab-results" hidden><div class="wide">
   <div class="card"><h2>Operation (annual)</h2><div id="annual"></div></div>
+  <div class="card" id="kpi-card" hidden><h2>EMS KPI deviation</h2><div id="kpi-dev"></div></div>
 </div></section>
 
 <section id="tab-compare" hidden><div class="wide">
-  <div class="card"><h2>Scenarios — same model &amp; cluster</h2><div id="compare"></div></div>
+  <div class="card"><h2>Algorithms — same model, cluster &amp; scenario</h2>
+    <button class="action" id="compare-algos-btn">Compare algorithms</button>
+    <div id="compare-algos" style="margin-top:10px"></div></div>
+  <div class="card"><h2>Scenarios — same model, cluster &amp; algorithm</h2>
+    <button class="action" id="compare-scen-btn">Compare scenarios</button>
+    <div id="compare-scen" style="margin-top:10px"></div></div>
 </div></section>
 
 <section id="tab-help" hidden><div class="wide">
   <div class="card"><h2>Help</h2>
     <p>Pick a <b>Model</b> (the question), a <b>Cluster</b> (the asset), a
-    <b>Scenario</b> (the world). The left pane shows only the parameters
-    relevant to that model and cluster.</p>
-    <p>Results are <b>precomputed screening results</b> from the Python MILP
-    engine in this repo (HiGHS, 288 representative hours weighted to 8,760).
-    Profiles and prices are synthetic; asset names/capacities come from
-    TotalEnergies' Sustainability &amp; Climate 2026 Progress Report.
-    This is <b>not OptimHYSe</b> and not investment advice. Other algorithms
-    (MILP-PWL, LP, genetic, MINLP-style, greedy) and editable inputs run in
-    the Python package.</p>
+    <b>Scenario</b> (the world) and an <b>Algorithm</b> (the maths), edit the
+    parameters on the left, then <b>Run</b>. The left pane shows only the
+    parameters relevant to that model and cluster; use <b>Add</b> for a
+    hypothesis parameter.</p>
+    <p>Live screening engine in your browser (HiGHS WASM for the MILP family;
+    genetic / MINLP-style / greedy in JS), ported formula-for-formula from
+    the Python package in this repo. 288 representative hours weighted to
+    8,760. Profiles and prices are synthetic; asset names/capacities come
+    from TotalEnergies' Sustainability &amp; Climate 2026 Progress Report.
+    This is <b>not OptimHYSe</b> and not investment advice.</p>
+    <dl class="gloss">
+      <dt>NPV</dt><dd>Net present value: value created after discounting, €m. Positive = worth building at the WACC.</dd>
+      <dt>IRR</dt><dd>Internal rate of return: the discount rate where NPV = 0.</dd>
+      <dt>LCOE</dt><dd>Levelised cost of energy: lifetime cost per useful MWh.</dd>
+      <dt>DSCR</dt><dd>Debt service coverage ratio: cash flow ÷ debt payments. Lenders want &gt; ~1.2×.</dd>
+      <dt>Capture price</dt><dd>Average price actually received for exported energy.</dd>
+      <dt>Curtailment</dt><dd>Renewable energy generated but not used or exported.</dd>
+      <dt>Firmness</dt><dd>Share of the firm block actually served.</dd>
+      <dt>MILP / LP / MINLP</dt><dd>Mixed-integer linear programming (exact for the linearised model) / its LP relaxation (optimistic bound) / nonlinear curved physics with integer modules (no optimality proof).</dd>
+      <dt>Ancillary price</dt><dd>Payment for battery reserve capacity held for grid services, €/MW/h.</dd>
+      <dt>WACC</dt><dd>Weighted average cost of capital: the discount rate.</dd>
+    </dl>
     <p>Code: <a href="https://github.com/Kekyei/hybrid-optimisation">github.com/Kekyei/hybrid-optimisation</a></p>
   </div>
 </div></section>
 
-<div class="status" id="status">Loading…</div>
-<footer>Precomputed MILP screening results · synthetic profiles/prices · not OptimHYSe ·
+<div class="status"><span id="status">Loading solver…</span><span id="runtime"></span></div>
+<footer>Live screening engine · synthetic profiles/prices · not OptimHYSe ·
 <a href="https://github.com/Kekyei/hybrid-optimisation">github.com/Kekyei/hybrid-optimisation</a></footer>
 
-<script>
-const MODELS=[["sizing","Sizing"],["dispatch","Dispatch"],["investment","Investment"],
+<script type="module">
+import {solve, relevantParameters, addableParameters, PARAMETERS, DEFAULTS,
+  MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES} from "./engine.js";
+
+const MODEL_OPTS=[["sizing","Sizing"],["dispatch","Dispatch"],["investment","Investment"],
   ["battery_stacking","Battery"],["ppa_portfolio","PPA"],["ems_performance","EMS"]];
-const CLUSTERS=[["brzezinka","Brzezinka"],["ascenty","Ascenty"],["zeeland","Zeeland"],
+const CLUSTER_OPTS=[["brzezinka","Brzezinka"],["ascenty","Ascenty"],["zeeland","Zeeland"],
   ["rio_cullen","Rio Cullen"],["centre_manche","Centre Manche"]];
-const SCENARIOS=[["base","Base"],["high_price","High price"],["cannibalisation","Cannibalisation"],
+const SCENARIO_OPTS=[["base","Base"],["high_price","High price"],["cannibalisation","Cannibalisation"],
   ["capex_inflation","Capex +25%"],["low_resource","Low resource"],["fuel_carbon_stress","Fuel/carbon"]];
+const ALGO_OPTS=[["milp","MILP"],["milp_pwl","MILP-PWL"],["lp_relaxation","LP"],
+  ["metaheuristic_ga","Genetic"],["minlp","MINLP"],["greedy","Greedy"]];
 const $=id=>document.getElementById(id);
-let DATA=null;
+let highs=null, lastResult=null;
+const added=new Set();       // hypothesis parameters added by user
+const values={...DEFAULTS};  // current input values
 
 function fill(id,items){$(id).innerHTML=items.map(([v,l])=>`<option value="${v}">${l}</option>`).join("");}
-fill("model",MODELS); fill("cluster",CLUSTERS); fill("scenario",SCENARIOS);
+fill("model",MODEL_OPTS); fill("cluster",CLUSTER_OPTS);
+fill("scenario",SCENARIO_OPTS); fill("algorithm",ALGO_OPTS);
 
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
-  ["home","results","compare","help"].forEach(t=>$("tab-"+t).hidden=t!==b.dataset.tab);
+  ["home","inputs","results","compare","help"].forEach(t=>$("tab-"+t).hidden=t!==b.dataset.tab);
 });
 
 const fmt=(v,d=1)=>v==null||Number.isNaN(v)?"—":Number(v).toLocaleString("en-GB",
   {minimumFractionDigits:d,maximumFractionDigits:d});
 const eur=v=>v==null?"—":(v<0?"−€":"€")+fmt(Math.abs(v),1)+"m";
-
 function table(rows){return "<table>"+rows.map(([k,v])=>
   `<tr><td>${k}</td><td class="${typeof v==="string"&&v.startsWith("−")?"neg":""}">${v}</td></tr>`).join("")+"</table>";}
 
+function renderParams(){
+  const m=$("model").value,c=$("cluster").value;
+  const rel=relevantParameters(m,c);
+  const shown=[...rel,...[...added].filter(k=>!rel.includes(k))];
+  if(!shown.length) $("params").innerHTML="<p class='empty'>No parameters for this selection.</p>";
+  else{
+    let html="",group=null;
+    for(const k of shown){ const [label,unit,g]=PARAMETERS[k];
+      if(g!==group){group=g;html+=`<div class="group">${g}</div>`;}
+      const rm=added.has(k)?`<button class="rm" data-rm="${k}" title="Remove">×</button>`:"";
+      html+=`<div class="param"><span>${label}</span>
+        <input type="number" step="any" data-param="${k}" value="${values[k]}" title="${label} (${unit})">
+        <span class="u">${unit}</span>${rm}</div>`;
+    }
+    $("params").innerHTML=html;
+  }
+  document.querySelectorAll("[data-param]").forEach(inp=>inp.onchange=()=>{
+    const v=parseFloat(inp.value); if(!Number.isNaN(v)) values[inp.dataset.param]=v; });
+  document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{
+    added.delete(b.dataset.rm); values[b.dataset.rm]=DEFAULTS[b.dataset.rm]; renderParams(); });
+  const addable=addableParameters(m,c,[...added]);
+  $("addparam").innerHTML=addable.map(k=>`<option value="${k}">${PARAMETERS[k][0]}</option>`).join("");
+  $("addbtn").disabled=!addable.length;
+  $("inputs-summary").innerHTML=table([
+    ["Model",MODELS[m]],["Cluster",CLUSTERS[c].name],
+    ["Scenario",SCENARIOS[$("scenario").value].name],
+    ["Algorithm",ALGORITHMS[$("algorithm").value]],
+    ["Note",ALGORITHM_NOTES[$("algorithm").value]],
+    ...shown.map(k=>[PARAMETERS[k][0],`${values[k]} ${PARAMETERS[k][1]}`])]);
+}
+$("addbtn").onclick=()=>{ const k=$("addparam").value; if(k){added.add(k);renderParams();} };
+
 function chart(d){
-  if(!d) return "<p class='empty'>No dispatch profile.</p>";
   const series=[["pv_use","Solar","var(--pv)"],["wind_use","Wind","var(--wind)"],
     ["gas","Gas","var(--gas)"],["discharge","Battery discharge","var(--bess)"]];
-  const W=640,H=220,P=28, n=24;
+  const W=640,H=220,P=28,n=24;
   const totals=Array.from({length:n},(_,h)=>series.reduce((s,[k])=>s+Math.max(0,(d[k]||[])[h]||0),0));
   const max=Math.max(...totals,1);
   const x=h=>P+h*(W-2*P)/(n-1), y=v=>H-P-v*(H-2*P)/max;
-  let paths="", base=Array(n).fill(0);
-  for(const [k,,c] of series){
+  let paths="",base=Array(n).fill(0);
+  for(const [k,,col] of series){
     const top=base.map((b,h)=>b+Math.max(0,(d[k]||[])[h]||0));
-    const fwd=top.map((v,h)=>`${x(h)},${y(v)}`).join(" ");
-    const back=base.map((v,h)=>`${x(n-1-h)},${y(base[n-1-h])}`).join(" ");
-    paths+=`<polygon points="${fwd} ${back}" fill="${c}" opacity="0.85"/>`;
+    paths+=`<polygon points="${top.map((v,h)=>`${x(h)},${y(v)}`).join(" ")} `+
+      `${base.map((v,h)=>`${x(n-1-h)},${y(base[n-1-h])}`).join(" ")}" fill="${col}" opacity="0.85"/>`;
     base=top;
   }
-  $("legend").innerHTML=series.map(([,l,c])=>`<span><span class="sw" style="background:${c}"></span>${l}</span>`).join("");
+  $("legend").innerHTML=series.map(([,l,col])=>`<span><span class="sw" style="background:${col}"></span>${l}</span>`).join("");
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Average day dispatch">
-    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="var(--border)"/>
-    ${paths}
+    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="var(--border)"/>${paths}
     <text x="${P}" y="${H-8}" font-size="11" fill="var(--muted)">00:00</text>
     <text x="${W-P-30}" y="${H-8}" font-size="11" fill="var(--muted)">23:00</text>
     <text x="${P}" y="14" font-size="11" fill="var(--muted)">peak ${fmt(max,0)} MW</text></svg>`;
 }
+function cashflowChart(cf){
+  const W=640,H=180,P=34,life=cf.life;
+  const vals=[-cf.capex,...Array.from({length:life},(_,i)=>i<cf.tenor?cf.equity_cf_tenor:cf.annual_cf)];
+  const max=Math.max(...vals,1),min=Math.min(...vals,0);
+  const bw=(W-2*P)/(life+1), y=v=>P+(max-v)*(H-2*P)/(max-min||1);
+  const bars=vals.map((v,i)=>`<rect x="${P+i*bw+1}" y="${Math.min(y(v),y(0))}" width="${bw-2}"
+    height="${Math.abs(y(v)-y(0))}" fill="${v<0?"var(--neg)":"var(--accent)"}" opacity="0.85">
+    <title>Year ${i}: €${fmt(v,1)}m</title></rect>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cash flow">
+    <line x1="${P}" y1="${y(0)}" x2="${W-P}" y2="${y(0)}" stroke="var(--border)"/>${bars}
+    <text x="${P}" y="${H-8}" font-size="11" fill="var(--muted)">Year 0 (capex)</text>
+    <text x="${W-P-52}" y="${H-8}" font-size="11" fill="var(--muted)">Year ${life}</text></svg>`;
+}
 
-function render(){
-  if(!DATA) return;
-  const m=$("model").value,c=$("cluster").value,s=$("scenario").value;
-  const r=DATA.results[`${m}|${c}|${s}`];
-  const rel=DATA.relevant[`${m}|${c}`]||[];
-  // left pane: only relevant parameters, grouped
-  if(!rel.length){ $("params").innerHTML="<p class='empty'>No parameters for this selection.</p>"; }
-  else{
-    let html="",group=null;
-    for(const k of rel){ const p=DATA.parameters[k]; if(!p) continue;
-      if(p.group!==group){group=p.group;html+=`<div class="group">${group}</div>`;}
-      html+=`<div class="param"><span>${p.label}</span><span class="v">${fmt(p.default,2)} <span class="u">${p.unit}</span></span></div>`;
-    }
-    $("params").innerHTML=html;
-  }
+function render(r){
+  lastResult=r;
   const f=r.finance_eur_m,a=r.annual,d=r.design_mw;
   const kpi=(k,v,cls="")=>`<div class="kpi"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
   $("kpis").innerHTML=
@@ -198,12 +275,18 @@ function render(){
     kpi("IRR",fmt(f.project_irr_pct,1)+"%")+
     kpi("LCOE","€"+fmt(f.lcoe_eur_mwh,1)+"/MWh")+
     kpi("Export",fmt(a.export_twh,3)+" TWh")+
-    kpi("Curtailment",fmt(a.curtailment_pct,1)+"%");
+    kpi("Curtailment",fmt(a.curtailment_pct,1)+"%")+
+    kpi("Equity IRR",fmt(f.equity_irr_pct,1)+"%");
   $("chart").innerHTML=chart(r.dispatch_avg_day);
+  $("cashflow").innerHTML=cashflowChart(r.cashflow);
   $("design").innerHTML=table([
     ["Solar PV",fmt(d.pv,1)+" MW"],["Wind",fmt(d.wind,1)+" MW"],
     ["Battery power",fmt(d.bess_mw,1)+" MW"],["Battery energy",fmt(d.bess_mwh,1)+" MWh"],
     ["Gas",fmt(d.gas,1)+" MW"],["Electrolyser",fmt(d.electrolyser,1)+" MW"]]);
+  $("operation").innerHTML=table([
+    ["Export",fmt(a.export_twh,3)+" TWh"],["Firmness",a.firmness_pct==null?"—":fmt(a.firmness_pct,1)+"%"],
+    ["Hydrogen",fmt(a.h2_kt,1)+" kt"],["Capture price","€"+fmt(a.capture_price_eur_mwh,1)+"/MWh"],
+    ["Battery cycles",fmt(a.battery_cycles,0)+"/yr"],["CO₂",fmt(a.co2_kt,1)+" kt"]]);
   $("finance").innerHTML=table([
     ["Capex",eur(f.capex)],["Revenue /yr",eur(f.revenue)],["EBITDA /yr",eur(f.ebitda)],
     ["Project NPV",eur(f.project_npv)],["Project IRR",fmt(f.project_irr_pct,1)+"%"],
@@ -216,25 +299,85 @@ function render(){
     ["Export",fmt(a.export_twh,3)+" TWh"],["Curtailment",fmt(a.curtailment_pct,1)+"%"],
     ["Firm served",fmt(a.firm_served_twh,3)+" TWh"],
     ["Firmness",a.firmness_pct==null?"—":fmt(a.firmness_pct,1)+"%"],
-    ["Hydrogen",fmt(a.h2_kt,1)+" kt"],["Gas generation",fmt(a.gas_twh,3)+" TWh"],
+    ["Electrolyser",fmt(a.electrolyser_twh,3)+" TWh"],["Hydrogen",fmt(a.h2_kt,1)+" kt"],
+    ["Gas generation",fmt(a.gas_twh,3)+" TWh"],
     ["Battery cycles",fmt(a.battery_cycles,0)+"/yr"],
     ["Capture price","€"+fmt(a.capture_price_eur_mwh,1)+"/MWh"],
     ["CO₂",fmt(a.co2_kt,1)+" kt"]]);
-  $("compare").innerHTML="<table><tr><th>Scenario</th><th>NPV</th><th>IRR</th><th>LCOE</th>"+
-    "<th>Wind MW</th><th>Battery MW</th><th>Export TWh</th></tr>"+
-    SCENARIOS.map(([sv,label])=>{const q=DATA.results[`${m}|${c}|${sv}`];
-      return `<tr><td>${label}</td><td class="${q.finance_eur_m.project_npv<0?"neg":""}">${eur(q.finance_eur_m.project_npv)}</td>`+
-      `<td>${fmt(q.finance_eur_m.project_irr_pct,1)}%</td><td>€${fmt(q.finance_eur_m.lcoe_eur_mwh,1)}</td>`+
-      `<td>${fmt(q.design_mw.wind,0)}</td><td>${fmt(q.design_mw.bess_mw,0)}</td>`+
-      `<td>${fmt(q.annual.export_twh,3)}</td></tr>`;}).join("")+"</table>";
-  const ml=MODELS.find(x=>x[0]===m)[1],cl=CLUSTERS.find(x=>x[0]===c)[1],
-        sl=SCENARIOS.find(x=>x[0]===s)[1];
-  $("status").textContent=`${ml} · ${cl} · ${sl} · MILP (precomputed)`;
+  $("kpi-card").hidden=!r.kpi_deviation;
+  if(r.kpi_deviation) $("kpi-dev").innerHTML=table(
+    Object.entries(r.kpi_deviation).map(([k,v])=>[k,Array.isArray(v)?v.join(" → "):String(v)]));
+  const ml=MODEL_OPTS.find(x=>x[0]===$("model").value)[1],
+        cl=CLUSTER_OPTS.find(x=>x[0]===$("cluster").value)[1],
+        sl=SCENARIO_OPTS.find(x=>x[0]===$("scenario").value)[1],
+        al=ALGO_OPTS.find(x=>x[0]===$("algorithm").value)[1];
+  $("status").textContent=`${ml} · ${cl} · ${sl} · ${al}`;
+  $("runtime").textContent=`solved in ${fmt(r.runtime_s,2)}s · ${r.solver}`;
 }
-["model","cluster","scenario"].forEach(id=>$(id).addEventListener("change",render));
 
-fetch("results.json").then(r=>r.json()).then(d=>{DATA=d;render();})
-  .catch(e=>{$("status").textContent="Failed to load results.json: "+e;});
+function currentInputs(){
+  const m=$("model").value,c=$("cluster").value;
+  const keys=new Set([...relevantParameters(m,c),...added]);
+  const inputs={};
+  for(const k of keys) if(values[k]!==DEFAULTS[k]) inputs[k]=values[k];
+  return inputs;
+}
+async function run(){
+  $("run").disabled=true; $("status").textContent="Solving…";
+  await new Promise(r=>setTimeout(r,10)); // let UI paint
+  try{
+    const r=solve($("model").value,$("cluster").value,$("scenario").value,
+      currentInputs(),$("algorithm").value,highs);
+    render(r);
+  }catch(e){ $("status").textContent="Error: "+e.message; }
+  $("run").disabled=false;
+}
+$("run").onclick=run;
+["model","cluster"].forEach(id=>$(id).addEventListener("change",()=>{
+  added.clear(); renderParams(); run(); }));
+["scenario","algorithm"].forEach(id=>$(id).addEventListener("change",()=>{
+  renderParams(); run(); }));
+
+function compareTable(rows){
+  return "<table><tr><th></th><th>NPV</th><th>IRR</th><th>LCOE</th><th>Wind MW</th>"+
+    "<th>Battery MW</th><th>Export TWh</th><th>Runtime</th></tr>"+
+    rows.map(([label,r,sel])=>`<tr class="${sel?"sel":""}"><td>${label}</td>`+
+      `<td class="${r.finance_eur_m.project_npv<0?"neg":""}">${eur(r.finance_eur_m.project_npv)}</td>`+
+      `<td>${fmt(r.finance_eur_m.project_irr_pct,1)}%</td>`+
+      `<td>€${fmt(r.finance_eur_m.lcoe_eur_mwh,1)}</td>`+
+      `<td>${fmt(r.design_mw.wind,0)}</td><td>${fmt(r.design_mw.bess_mw,0)}</td>`+
+      `<td>${fmt(r.annual.export_twh,3)}</td><td>${fmt(r.runtime_s,2)}s</td></tr>`).join("")+"</table>";
+}
+$("compare-algos-btn").onclick=async()=>{
+  $("compare-algos").innerHTML="<p class='empty'>Solving all algorithms…</p>";
+  await new Promise(r=>setTimeout(r,10));
+  const rows=ALGO_OPTS.map(([av,label])=>[label,
+    solve($("model").value,$("cluster").value,$("scenario").value,currentInputs(),av,highs),
+    av===$("algorithm").value]);
+  $("compare-algos").innerHTML=compareTable(rows);
+};
+$("compare-scen-btn").onclick=async()=>{
+  $("compare-scen").innerHTML="<p class='empty'>Solving all scenarios…</p>";
+  await new Promise(r=>setTimeout(r,10));
+  const rows=SCENARIO_OPTS.map(([sv,label])=>[label,
+    solve($("model").value,$("cluster").value,sv,currentInputs(),$("algorithm").value,highs),
+    sv===$("scenario").value]);
+  $("compare-scen").innerHTML=compareTable(rows);
+};
+$("export").onclick=()=>{
+  if(!lastResult) return;
+  const blob=new Blob([JSON.stringify(lastResult,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download="hybrid-optimisation-result.json"; a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+renderParams();
+import("https://cdn.jsdelivr.net/npm/highs@1.16.1/build/highs.mjs")
+  .then(m=>m.default())
+  .then(h=>{ highs=h; run(); })
+  .catch(e=>{ $("status").textContent=
+    "HiGHS solver failed to load ("+e.message+"); Genetic/MINLP/Greedy still run."; run(); });
 </script>
 </body>
 </html>

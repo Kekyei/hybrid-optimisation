@@ -1,0 +1,632 @@
+// Live in-browser port of the Python hybrid_optimisation package.
+// Mirrors data.py / profiles.py / simulation.py / parameters.py /
+// algorithms/*.py formula-for-formula. MILP family solves with HiGHS
+// (WASM, loaded by the page and passed in); GA/MINLP/greedy are pure JS.
+// Screening model, synthetic profiles/prices, not OptimHYSe.
+
+export const HOURS = 288;
+export const WEIGHT = 8760.0 / HOURS;
+
+export const CLUSTERS = {
+  brzezinka: {name:"Brzezinka, Poland — solar + BESS + wind under study, one grid connection [Report p.31]",
+    pv:303, wind:0, bess_mw:106, bess_mwh:212, gas:0, electrolyser:0,
+    max_pv:350, max_wind:245, max_bess_mw:220, max_bess_mwh:880, max_gas:100, max_electrolyser:0,
+    grid_cap:250, firm_block:0, price:72, min_pv:303, solar_scale:0.75, wind_scale:0.85, seed:11},
+  ascenty: {name:"Casa dos Ventos / Ascenty, Brazil — 110 MW firm 24/7 from 0.3 GW PV+wind [Report p.25]",
+    pv:150, wind:150, bess_mw:55, bess_mwh:220, gas:0, electrolyser:0,
+    max_pv:400, max_wind:400, max_bess_mw:160, max_bess_mwh:960, max_gas:0, max_electrolyser:0,
+    grid_cap:120, ppa_price:65, firm_block:110, price:58, solar_scale:1.40, wind_scale:1.20, seed:23},
+  zeeland: {name:"Zeeland + OranjeWind, Netherlands — 250 MW electrolyser, up to 30 kt H2/yr [Report p.54]",
+    pv:0, wind:398, bess_mw:50, bess_mwh:200, gas:0, electrolyser:250,
+    max_pv:200, max_wind:398, capex_excluded:["wind"], power_transfer_price:65, max_bess_mw:200, max_bess_mwh:800, max_gas:0, max_electrolyser:400,
+    grid_cap:300, firm_block:0, price:78, min_wind:398, min_electrolyser:250, wind_capex_m:2.80, solar_scale:0.80, wind_scale:1.15, seed:37},
+  rio_cullen: {name:"Rio Cullen / Canandon Alfa, Argentina — 8.4 MW wind + 9.2 MWh battery hybrid [Report p.50]",
+    pv:0, wind:8.4, bess_mw:4.6, bess_mwh:9.2, gas:6, electrolyser:0,
+    max_pv:20, max_wind:30, max_bess_mw:15, max_bess_mwh:60, max_gas:15, max_electrolyser:0,
+    grid_cap:10, firm_block:6, price:65, min_wind:8.4, ppa_price:70, solar_scale:0.95, wind_scale:1.35, seed:41},
+  centre_manche: {name:"Centre Manche 2, France — 1.5 GW offshore wind, FID 2029 [Report pp.30,34]",
+    pv:0, wind:1500, bess_mw:0, bess_mwh:0, gas:0, electrolyser:0,
+    max_pv:0, max_wind:1500, min_wind:1500, wind_capex_m:3.00, ppa_price:75, max_bess_mw:400, max_bess_mwh:1600, max_gas:0, max_electrolyser:300,
+    grid_cap:1500, firm_block:0, price:70, solar_scale:0.80, wind_scale:1.45, seed:53},
+};
+
+export const MODELS = {
+  sizing:"1 · Design & sizing — optimal capacities for investment decisions",
+  dispatch:"2 · Operational dispatch — MILP hourly operation, fixed design",
+  investment:"3 · Techno-economics — project/equity NPV, IRR, LCOE, DSCR",
+  battery_stacking:"4 · Battery revenue stacking — arbitrage + ancillary reserve",
+  ppa_portfolio:"5 · Portfolio & PPA valuation — capture price, firmness, shortfall",
+  ems_performance:"6 · EMS performance — forecast vs actual KPI deviations",
+};
+
+export const SCENARIOS = {
+  base:{name:"Base case", price:1.0, capex:1.0, resource:1.0, fuel_carbon:1.0, ancillary:1.0},
+  high_price:{name:"High power prices (+30%)", price:1.30, capex:1.0, resource:1.0, fuel_carbon:1.15, ancillary:1.2},
+  cannibalisation:{name:"Capture-price cannibalisation (-35% merchant)", price:0.65, capex:1.0, resource:1.05, fuel_carbon:1.0, ancillary:0.9},
+  capex_inflation:{name:"Capex inflation (+25%)", price:1.0, capex:1.25, resource:1.0, fuel_carbon:1.0, ancillary:1.0},
+  low_resource:{name:"Low resource year (-15% wind/solar)", price:1.08, capex:1.0, resource:0.85, fuel_carbon:1.0, ancillary:1.0},
+  fuel_carbon_stress:{name:"Fuel + carbon stress (x1.8)", price:1.12, capex:1.05, resource:1.0, fuel_carbon:1.8, ancillary:1.1},
+};
+
+export const DEFAULTS = {
+  capex_pv_m:0.75, capex_wind_m:1.40, capex_bess_mw_m:0.12, capex_bess_mwh_m:0.28,
+  capex_gas_m:0.90, capex_electrolyser_m:2.40, opex_pct:2.2, wacc:7.0, life:25,
+  tax:25.0, ppa_price:85.0, ppa_share:70.0, h2_price:5.0, ancillary_price:9.0,
+  gas_cost:58.0, carbon_cost:28.0, gearing:65.0, debt_rate:5.0, debt_tenor:15,
+  unserved_penalty:300.0, bess_rte:88.0,
+};
+export const CAPEX_KEYS = ["capex_pv_m","capex_wind_m","capex_bess_mw_m","capex_bess_mwh_m",
+  "capex_gas_m","capex_electrolyser_m"];
+export const CAP = ["pv","wind","bess_mw","bess_mwh","gas","electrolyser"];
+
+export const ALGORITHMS = {
+  milp:"MILP exact (linearised) — branch-and-cut, proven optimal for the linear model",
+  milp_pwl:"MILP piecewise-linear — convex segments approximate curved equipment costs",
+  lp_relaxation:"LP relaxation — no integer commitment, fast optimistic bound",
+  metaheuristic_ga:"Metaheuristic — genetic algorithm sizing search, heuristic dispatch",
+  minlp:"MINLP-style nonlinear — differential evolution, curved part-load physics, integer modules",
+  greedy:"Greedy EMS heuristic — rule-based dispatch of the report design, no search",
+};
+export const ALGORITHM_NOTES = {
+  milp:"Straight-line equipment curves; gas on/off is integer. Fast and proven optimal — for the simplified model, not reality.",
+  milp_pwl:"Gas fuel cost split into 3 convex segments (marginal cost rises with output), the standard bridge from MILP toward nonlinear physics while keeping a proven optimum.",
+  lp_relaxation:"Gas units can run at fractional commitment. Quickest solve; result is an optimistic bound no real plant can beat.",
+  metaheuristic_ga:"Evolutionary search over capacities with rule-based dispatch. No optimality proof; useful when the model is too nonlinear or discrete for MILP.",
+  minlp:"Curved physics: gas efficiency falls at part load, electrolyser kg/MWh peaks near 60% load, battery efficiency varies with C-rate; gas/electrolyser sizes snap to integer modules. Most realistic here, slowest, no optimality proof.",
+  greedy:"Fixed priority rules like a simple EMS. Baseline to judge how much optimisation itself is worth.",
+};
+
+// ---- parameters.py ----
+export const PARAMETERS = {
+  capex_pv_m:["PV capex","EURm/MW","Capex"],
+  capex_wind_m:["Wind capex","EURm/MW","Capex"],
+  capex_bess_mw_m:["BESS capex (power)","EURm/MW","Capex"],
+  capex_bess_mwh_m:["BESS capex (energy)","EURm/MWh","Capex"],
+  capex_gas_m:["Gas capex","EURm/MW","Capex"],
+  capex_electrolyser_m:["Electrolyser capex","EURm/MW","Capex"],
+  opex_pct:["Opex","% capex/yr","Finance"],
+  wacc:["WACC","%","Finance"],
+  life:["Life","years","Finance"],
+  tax:["Tax","%","Finance"],
+  gearing:["Gearing","%","Finance"],
+  debt_rate:["Debt rate","%","Finance"],
+  debt_tenor:["Debt tenor","years","Finance"],
+  ppa_price:["PPA price","EUR/MWh","Market"],
+  ppa_share:["PPA share","%","Market"],
+  h2_price:["H2 price","EUR/kg","Market"],
+  ancillary_price:["Ancillary price","EUR/MW/h","Market"],
+  gas_cost:["Gas cost","EUR/MWh","Market"],
+  carbon_cost:["Carbon cost","EUR/MWh","Market"],
+  unserved_penalty:["Unserved penalty","EUR/MWh","Plant"],
+  bess_rte:["Battery RTE","%","Plant"],
+};
+
+export function relevantParameters(model="sizing", clusterKey="brzezinka") {
+  const cl = CLUSTERS[clusterKey];
+  const can = {}, has = {};
+  for (const t of ["pv","wind","bess_mw","gas","electrolyser"]) {
+    can[t] = cl["max_"+t] > 0; has[t] = cl[t] > 0;
+  }
+  const firm = cl.firm_block > 0;
+  const show = [];
+  if (model === "sizing") {
+    if (can.pv) show.push("capex_pv_m");
+    if (can.wind) show.push("capex_wind_m");
+    if (can.bess_mw) show.push("capex_bess_mw_m","capex_bess_mwh_m");
+    if (can.gas && has.gas) show.push("capex_gas_m");
+    if (can.electrolyser) show.push("capex_electrolyser_m");
+    show.push("opex_pct","wacc","life");
+    if (can.electrolyser) show.push("h2_price");
+    if (can.bess_mw) show.push("ancillary_price");
+    if (can.gas && has.gas) show.push("gas_cost","carbon_cost");
+    if (can.bess_mw) show.push("bess_rte");
+  } else if (model === "dispatch") {
+    if (has.electrolyser) show.push("h2_price");
+    if (has.gas) show.push("gas_cost","carbon_cost");
+    if (firm) show.push("unserved_penalty");
+    if (has.bess_mw) show.push("bess_rte");
+  } else if (model === "investment") {
+    show.push("opex_pct","wacc","life","tax","gearing","debt_rate","debt_tenor","ppa_price","ppa_share");
+    if (has.electrolyser) show.push("h2_price");
+    if (has.gas) show.push("gas_cost","carbon_cost");
+  } else if (model === "battery_stacking") {
+    if (has.bess_mw || can.bess_mw)
+      show.push("capex_bess_mw_m","capex_bess_mwh_m","ancillary_price","bess_rte");
+  } else if (model === "ppa_portfolio") {
+    show.push("ppa_price","ppa_share");
+    if (firm) show.push("unserved_penalty");
+  } else if (model === "ems_performance") {
+    if (has.bess_mw) show.push("bess_rte");
+  }
+  return Object.keys(PARAMETERS).filter(k => show.includes(k));
+}
+
+export function addableParameters(model, clusterKey, alreadyShown=[]) {
+  const shown = new Set([...relevantParameters(model, clusterKey), ...alreadyShown]);
+  return Object.keys(PARAMETERS).filter(k => !shown.has(k));
+}
+
+// ---- profiles.py ----
+export function profiles(cluster, resourceMult=1.0) {
+  const pv_cf=[], wind_cf=[], price=[];
+  for (let d=0; d<12; d++) {
+    const season = Math.sin(2*Math.PI*(d*30.4-80)/365);
+    for (let h=0; h<24; h++) {
+      const t = d*24+h;
+      const noise = 0.5 + 0.5*Math.sin(t*12.9898)*Math.sin(t*3.7);
+      let solar = Math.max(0, Math.sin(Math.PI*(h-6)/12)) ** 1.4;
+      solar *= (0.72+0.38*season)*(0.55+0.45*noise);
+      pv_cf.push(Math.min(0.95, solar*cluster.solar_scale*resourceMult));
+      const wind = 0.38 + 0.16*Math.sin(t/29.0) - 0.10*season + 0.10*(noise-0.5);
+      wind_cf.push(Math.min(0.95, Math.max(0.02, wind*cluster.wind_scale*resourceMult)));
+      const shape = 1 + 0.45*Math.exp(-((h-19)**2)/6) + 0.25*Math.exp(-((h-8)**2)/4)
+        - 0.38*Math.max(0, Math.sin(Math.PI*(h-9)/8));
+      price.push(cluster.price * shape * (1-0.08*season));
+    }
+  }
+  return [pv_cf, wind_cf, price];
+}
+export function crf(rate, years) {
+  return rate > 0 ? rate*(1+rate)**years/((1+rate)**years-1) : 1/years;
+}
+export function irrOf(capex, annualCf, years) {
+  const npv = r => -capex + annualCf*(Math.abs(r)>1e-9 ? (1-(1+r)**-years)/r : years);
+  let lo=-0.9, hi=3.0;
+  if (npv(lo)*npv(hi) > 0) return NaN;
+  for (let i=0;i<90;i++){ const mid=(lo+hi)/2;
+    if (npv(lo)*npv(mid) <= 0) hi=mid; else lo=mid; }
+  return (lo+hi)/2;
+}
+const round = (v,d) => { const f=10**d; return Math.round(v*f)/f + 0.0; };
+
+// ---- shared finance (simulation.py / milp.py identical block) ----
+function finance(p, capex, revenue, fuelCarbon, useful) {
+  const opex = capex*p.opex_pct/100;
+  const ebitda = revenue - fuelCarbon - opex;
+  const dep = capex/p.life;
+  const cf = ebitda - Math.max(0, ebitda-dep)*p.tax/100;
+  const r = p.wacc/100, life = Math.trunc(p.life);
+  const npv = -capex + cf*(1-(1+r)**-life)/r;
+  const debt = capex*p.gearing/100, tenor = Math.trunc(p.debt_tenor);
+  const debtService = debt>0 ? debt*crf(p.debt_rate/100, tenor) : 0;
+  const eqNpv = rate => { let s=-(capex-debt);
+    for (let y=1;y<=life;y++) s += ((y<=tenor?cf-debtService:cf))/(1+rate)**y; return s; };
+  let lo=-0.9, hi=3.0, equityIrr=NaN;
+  if (capex-debt>0 && eqNpv(lo)*eqNpv(hi)<0) {
+    for (let i=0;i<90;i++){ const mid=(lo+hi)/2;
+      if (eqNpv(lo)*eqNpv(mid)<=0) hi=mid; else lo=mid; }
+    equityIrr=(lo+hi)/2;
+  }
+  return {
+    capex:round(capex,1), revenue:round(revenue,1), fuel_carbon:round(fuelCarbon,1),
+    opex:round(opex,1), ebitda:round(ebitda,1), annual_cashflow:round(cf,1),
+    project_npv:round(npv,1), project_irr_pct:round(100*irrOf(capex,cf,life),1),
+    equity_npv:round(eqNpv(r+0.03),1), equity_irr_pct:round(100*equityIrr,1),
+    lcoe_eur_mwh: useful ? round((capex*crf(r,life)+opex+fuelCarbon)*1e6/useful,1) : null,
+    dscr: debtService ? round(cf/debtService,2) : null,
+    payback_years: cf>0 ? round(capex/cf,1) : null,
+  };
+}
+function annualBlock(potential, usedRen, exportMwh, served, demandAnnual, elecMwh,
+                     h2Kt, gasMwh, dischargeMwh, bessMwh, capture) {
+  return {
+    renewable_potential_twh:round(potential/1e6,3),
+    renewable_used_twh:round(usedRen/1e6,3),
+    curtailment_pct: potential ? round(100*(1-usedRen/potential),1) : 0,
+    export_twh:round(exportMwh/1e6,3), firm_served_twh:round(served/1e6,3),
+    firmness_pct: demandAnnual ? round(100*served/demandAnnual,1) : null,
+    electrolyser_twh:round(elecMwh/1e6,3), h2_kt:round(h2Kt,1),
+    gas_twh:round(gasMwh/1e6,3),
+    battery_cycles: bessMwh ? round(dischargeMwh/bessMwh,0) : 0,
+    capture_price_eur_mwh: Number.isNaN(capture) ? null : round(capture,1),
+    co2_kt:round(gasMwh*0.37/1000,1),
+  };
+}
+function avgDay(series) {
+  const out={};
+  for (const v of ["pv_use","wind_use","gas","charge","discharge","export","elec"]) {
+    out[v]=Array.from({length:24},(_,h)=>{
+      let s=0; for(let d=0;d<12;d++) s+=series[v][d*24+h]; return round(s/12,1); });
+  }
+  return out;
+}
+function prepare(model, clusterKey, scenarioKey, inputs) {
+  const p = {...DEFAULTS, ...(inputs||{})};
+  const cl = {...CLUSTERS[clusterKey]}, sc = SCENARIOS[scenarioKey];
+  for (const k of CAPEX_KEYS) p[k] *= sc.capex;
+  if ("wind_capex_m" in cl && !(inputs && "capex_wind_m" in inputs))
+    p.capex_wind_m = cl.wind_capex_m * sc.capex;
+  if ("ppa_price" in cl && !(inputs && "ppa_price" in inputs))
+    p.ppa_price = cl.ppa_price;
+  const [pv_cf, wind_cf, rawPrice] = profiles(cl, sc.resource);
+  return {p, cl, sc, pv_cf, wind_cf,
+    price: rawPrice.map(v=>v*sc.price),
+    demand: Array(HOURS).fill(cl.firm_block),
+    ancillary: (model==="battery_stacking"||model==="sizing")
+      ? 0.3*p.ancillary_price*sc.ancillary : 0,
+    gasUnitCost: (p.gas_cost+p.carbon_cost)*sc.fuel_carbon};
+}
+
+// ---- simulation.py ----
+function percentile(arr, q) { // numpy linear interpolation
+  const s=[...arr].sort((a,b)=>a-b), pos=(s.length-1)*q/100, base=Math.floor(pos);
+  return s[base] + (pos-base)*((s[base+1]??s[base])-s[base]);
+}
+function simulate(caps, ctx, nonlinear=false) {
+  const {p, cl} = ctx;
+  const eta = Math.sqrt(p.bess_rte/100);
+  let soc = 0.5*caps.bess_mwh;
+  const agg = Object.fromEntries(["potential","used_ren","export","elec","served",
+    "unserved","gas","discharge","reserve","wind_used","h2_kg","gas_cost_eur",
+    "export_value_eur"].map(k=>[k,0]));
+  const series = Object.fromEntries(["pv_use","wind_use","gas","charge",
+    "discharge","export","elec"].map(v=>[v,new Float64Array(HOURS)]));
+  const priceHi = percentile(ctx.price, 75);
+  for (let t=0;t<HOURS;t++) {
+    const pvAv=caps.pv*ctx.pv_cf[t], windAv=caps.wind*ctx.wind_cf[t];
+    const ren=pvAv+windAv, dem=ctx.demand[t], pr=ctx.price[t];
+    agg.potential += ren;
+    const toDem=Math.min(ren,dem);
+    let surplus=ren-toDem, need=dem-toDem;
+    let discharge=0, charge=0, gas=0, elec=0;
+    if (need>0 && caps.bess_mwh>0) {
+      discharge=Math.min(caps.bess_mw, need, soc*eta); soc-=discharge/eta; need-=discharge;
+    }
+    if (need>0 && caps.gas>0) {
+      gas=Math.min(caps.gas, Math.max(need, 0.35*caps.gas)); need-=Math.min(gas,need);
+      surplus += Math.max(0, gas-(dem-toDem-discharge));
+    }
+    if (surplus>0 && caps.bess_mwh>0 && (pr<priceHi || dem>0)) {
+      charge=Math.min(caps.bess_mw, surplus, (caps.bess_mwh-soc)/eta);
+      soc+=charge*eta; surplus-=charge;
+    }
+    if (surplus>0 && caps.electrolyser>0 && p.h2_price*20>=pr) {
+      elec=Math.min(caps.electrolyser, surplus); surplus-=elec;
+    }
+    if (discharge===0 && caps.bess_mwh>0 && pr>=priceHi && dem===0) {
+      discharge=Math.min(caps.bess_mw, soc*eta, cl.grid_cap); soc-=discharge/eta;
+    }
+    const exp=Math.min(cl.grid_cap, surplus+(dem===0?discharge:0));
+    const renUsed=ren-Math.max(0, surplus-exp);
+    const pvUse=ren>0 ? renUsed*pvAv/ren : 0, windUse=renUsed-pvUse;
+    const reserve=ctx.ancillary ? Math.min(Math.max(0,caps.bess_mw-discharge), soc) : 0;
+    let gasCost, kgPerMwh=20;
+    if (nonlinear && gas>0) { const load=gas/caps.gas;
+      gasCost=gas*ctx.gasUnitCost*(1+0.45*(1-load)**2);
+    } else gasCost=gas*ctx.gasUnitCost;
+    if (nonlinear && elec>0) { const load=elec/caps.electrolyser;
+      kgPerMwh=20*(0.80+0.22*Math.exp(-((load-0.6)**2)/0.08)); }
+    agg.used_ren+=renUsed; agg.wind_used+=windUse; agg.export+=exp;
+    agg.elec+=elec; agg.gas+=gas; agg.discharge+=discharge; agg.reserve+=reserve;
+    agg.served+=dem-need; agg.unserved+=need; agg.h2_kg+=elec*kgPerMwh;
+    agg.gas_cost_eur+=gasCost; agg.export_value_eur+=exp*pr;
+    series.pv_use[t]=pvUse; series.wind_use[t]=windUse; series.gas[t]=gas;
+    series.charge[t]=charge; series.discharge[t]=discharge;
+    series.export[t]=exp; series.elec[t]=elec;
+  }
+  for (const k in agg) agg[k]*=WEIGHT;
+  return [agg, series];
+}
+function resultFromSim(model, clusterKey, caps, ctx, nonlinear=false) {
+  const {p, cl} = ctx;
+  const [agg, series] = simulate(caps, ctx, nonlinear);
+  const capture = agg.export>0 ? agg.export_value_eur/agg.export : NaN;
+  const share = p.ppa_share/100;
+  const revenue = (agg.export*(share*p.ppa_price+(1-share)*(Number.isNaN(capture)?0:capture))
+    + agg.served*p.ppa_price + agg.h2_kg*p.h2_price
+    + agg.reserve*ctx.ancillary)/1e6;
+  const excluded = cl.capex_excluded||[];
+  const fuelCarbon = agg.gas_cost_eur/1e6 +
+    (excluded.includes("wind") ? agg.wind_used*(cl.power_transfer_price||0)/1e6 : 0);
+  const capex = CAP.reduce((s,k,i)=>s+(excluded.includes(k)?0:caps[k]*p[CAPEX_KEYS[i]]),0);
+  const useful = agg.served+agg.export+agg.elec;
+  const demandAnnual = ctx.demand.reduce((a,b)=>a+b,0)*WEIGHT;
+  return {
+    model, model_label:MODELS[model], cluster:cl.name, scenario:ctx.sc.name,
+    solver:"simulation-based algorithm, 288 representative hours weighted to 8,760",
+    design_mw:Object.fromEntries(CAP.map(k=>[k,round(caps[k],1)])),
+    annual:annualBlock(agg.potential, agg.used_ren, agg.export, agg.served,
+      demandAnnual, agg.elec, agg.h2_kg/1e6, agg.gas, agg.discharge,
+      caps.bess_mwh, capture),
+    finance_eur_m:finance(p, capex, revenue, fuelCarbon, useful),
+    dispatch_avg_day:avgDay(series),
+    assumptions:"Synthetic profiles/prices; report capacities where named; capex/finance are editable screening assumptions.",
+    _unserved_mwh:agg.unserved,
+    _cashflow:finance(p,capex,revenue,fuelCarbon,useful).annual_cashflow,
+  };
+}
+
+// ---- algorithms/_search.py ----
+function capsFromX(x, cl, integerModules=false) {
+  let [pv,wind,bess_mw,duration,gas,elec]=x;
+  if (integerModules) { gas=Math.round(gas/5)*5; elec=Math.round(elec/10)*10; }
+  return {pv, wind, bess_mw, bess_mwh:Math.min(bess_mw*duration, cl.max_bess_mwh),
+    gas, electrolyser:elec};
+}
+function searchBounds(cl) {
+  return [[cl.min_pv||0,cl.max_pv],[cl.min_wind||0,cl.max_wind],[0,cl.max_bess_mw],
+    [1,6],[0,cl.max_gas],[cl.min_electrolyser||0,cl.max_electrolyser]];
+}
+function objective(result, ctx) {
+  const r=ctx.p.wacc/100, life=Math.trunc(ctx.p.life);
+  const annuity=(1-(1+r)**-life)/r;
+  return result.finance_eur_m.project_npv
+    - result._unserved_mwh*ctx.p.unserved_penalty/1e6*annuity;
+}
+const fixedDesign = cl => ({pv:cl.pv, wind:cl.wind, bess_mw:cl.bess_mw,
+  bess_mwh:cl.bess_mwh, gas:cl.gas, electrolyser:cl.electrolyser});
+function score(model, clusterKey, x, ctx, lo, hi, nonlinear=false) {
+  const clipped=x.map((v,i)=>Math.min(hi[i],Math.max(lo[i],v)));
+  return objective(resultFromSim(model, clusterKey,
+    capsFromX(clipped, ctx.cl, nonlinear), ctx, nonlinear), ctx);
+}
+// seeded RNG (mulberry32) + normal via Box-Muller; numpy PCG64 sequence
+// is not reproduced, so GA/MINLP results match Python approximately.
+function rng(seed) {
+  let a=seed>>>0;
+  const next=()=>{ a|=0; a=a+0x6D2B79F5|0;
+    let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296; };
+  next.normal=()=>{ let u=0,v=0; while(!u)u=next(); while(!v)v=next();
+    return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
+  next.int=n=>Math.floor(next()*n);
+  return next;
+}
+
+function solveGenetic(model, clusterKey, scenarioKey, inputs) {
+  const ctx=prepare(model,clusterKey,scenarioKey,inputs), cl=ctx.cl, fixed=fixedDesign(cl);
+  if (model!=="sizing") return resultFromSim(model,clusterKey,fixed,ctx,false);
+  const bounds=searchBounds(cl), lo=bounds.map(b=>b[0]), hi=bounds.map(b=>b[1]);
+  const rand=rng(7);
+  let pop=Array.from({length:28},()=>lo.map((l,i)=>l+rand()*(hi[i]-l)));
+  pop[0]=[fixed.pv,fixed.wind,fixed.bess_mw,
+    fixed.bess_mw?fixed.bess_mwh/fixed.bess_mw:2,fixed.gas,fixed.electrolyser]
+    .map((v,i)=>Math.min(hi[i],Math.max(lo[i],v)));
+  for (let gen=0;gen<20;gen++) {
+    let scores=pop.map(x=>score(model,clusterKey,x,ctx,lo,hi));
+    const order=pop.map((_,i)=>i).sort((a,b)=>scores[b]-scores[a]);
+    pop=order.map(i=>pop[i]); scores=order.map(i=>scores[i]);
+    const children=[pop[0],pop[1]];
+    const pick=()=>{ const idx=[rand.int(14),rand.int(14),rand.int(14)];
+      return pop[idx.reduce((best,i)=>scores[i]>scores[best]?i:best,idx[0])]; };
+    while (children.length<pop.length) {
+      const a=pick(), b=pick();
+      children.push(a.map((v,i)=>{
+        let child=rand()<0.5?v:b[i];
+        if (rand()<0.35) child+=rand.normal()*0.08*(hi[i]-lo[i]);
+        return Math.min(hi[i],Math.max(lo[i],child)); }));
+    }
+    pop=children;
+  }
+  const best=pop.reduce((best,x)=>score(model,clusterKey,x,ctx,lo,hi)>
+    score(model,clusterKey,best,ctx,lo,hi)?x:best,pop[0]);
+  return resultFromSim(model,clusterKey,capsFromX(best,cl,false),ctx,false);
+}
+
+function solveMinlp(model, clusterKey, scenarioKey, inputs) {
+  const ctx=prepare(model,clusterKey,scenarioKey,inputs), cl=ctx.cl, fixed=fixedDesign(cl);
+  if (model!=="sizing") return resultFromSim(model,clusterKey,fixed,ctx,true);
+  const bounds=searchBounds(cl), lo=bounds.map(b=>b[0]), hi=bounds.map(b=>b[1]);
+  const rand=rng(7);
+  // differential evolution, mirroring scipy settings (popsize 12 -> 72, 40 gens)
+  let pop=Array.from({length:72},()=>lo.map((l,i)=>l+rand()*(hi[i]-l)));
+  pop[0]=[fixed.pv,fixed.wind,fixed.bess_mw,
+    fixed.bess_mw?fixed.bess_mwh/fixed.bess_mw:2,fixed.gas,fixed.electrolyser]
+    .map((v,i)=>Math.min(hi[i],Math.max(lo[i],v)));
+  pop[1]=[...hi]; pop[2]=[...lo];
+  const F=0.5, CR=0.7;
+  let scores=pop.map(x=>score(model,clusterKey,x,ctx,lo,hi,true));
+  for (let gen=0;gen<40;gen++) {
+    for (let i=0;i<pop.length;i++) {
+      let a,b,c; do{a=rand.int(72)}while(a===i);
+      do{b=rand.int(72)}while(b===i||b===a);
+      do{c=rand.int(72)}while(c===i||c===a||c===b);
+      const j0=rand.int(6);
+      const trial=pop[i].map((v,j)=>{
+        const mutant=pop[a][j]+F*(pop[b][j]-pop[c][j]);
+        const val=(j===j0||rand()<CR)?mutant:v;
+        return Math.min(hi[j],Math.max(lo[j],val)); });
+      const s=score(model,clusterKey,trial,ctx,lo,hi,true);
+      if (s>scores[i]) { pop[i]=trial; scores[i]=s; }
+    }
+  }
+  let best=pop[scores.indexOf(Math.max(...scores))];
+  // polish: local pattern search (scipy uses L-BFGS-B)
+  let bestScore=score(model,clusterKey,best,ctx,lo,hi,true);
+  for (let step=0.05; step>1e-4; step/=2) {
+    let improved=true;
+    while (improved) { improved=false;
+      for (let j=0;j<6;j++) for (const dir of [1,-1]) {
+        const trial=[...best];
+        trial[j]=Math.min(hi[j],Math.max(lo[j],trial[j]+dir*step*(hi[j]-lo[j])));
+        const s=score(model,clusterKey,trial,ctx,lo,hi,true);
+        if (s>bestScore) { best=trial; bestScore=s; improved=true; }
+      } }
+  }
+  return resultFromSim(model,clusterKey,capsFromX(best,cl,true),ctx,true);
+}
+
+function solveGreedy(model, clusterKey, scenarioKey, inputs) {
+  const ctx=prepare(model,clusterKey,scenarioKey,inputs);
+  return resultFromSim(model,clusterKey,fixedDesign(ctx.cl),ctx,false);
+}
+
+// ---- algorithms/milp.py via HiGHS LP text ----
+function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
+  if (!highs) throw new Error("HiGHS solver not loaded yet");
+  const ctx=prepare(model,clusterKey,scenarioKey,inputs);
+  const {p, cl, sc} = ctx;
+  const eta=Math.sqrt(p.bess_rte/100), sizing=model==="sizing";
+  const ancillary=ctx.ancillary, gasUnitCost=ctx.gasUnitCost, h2Value=p.h2_price*20;
+  const VAR=["pv_use","wind_use","gas","charge","discharge","soc","export",
+    "elec","unserved","reserve","u"];
+  if (algorithm==="milp_pwl") VAR.push("gas_seg1","gas_seg2","gas_seg3");
+  const nv=VAR.length, n=6+HOURS*nv;
+  const idx=(t,v)=>6+t*nv+VAR.indexOf(v);
+  const c=new Float64Array(n);
+  const annualFactor=crf(p.wacc/100,Math.trunc(p.life))+p.opex_pct/100;
+  if (sizing) CAPEX_KEYS.forEach((k,i)=>{
+    if (!(cl.capex_excluded||[]).includes(CAP[i])) c[i]=annualFactor*p[k]*1e6; });
+  for (let t=0;t<HOURS;t++) {
+    const w=WEIGHT;
+    c[idx(t,"export")]=-w*ctx.price[t];
+    if ((cl.capex_excluded||[]).includes("wind"))
+      c[idx(t,"wind_use")]=w*(cl.power_transfer_price||0);
+    c[idx(t,"elec")]=-w*h2Value;
+    c[idx(t,"reserve")]=-w*ancillary;
+    c[idx(t,"gas")]=algorithm==="milp_pwl"?0:w*gasUnitCost;
+    if (algorithm==="milp_pwl")
+      [["gas_seg1",0.85],["gas_seg2",1.0],["gas_seg3",1.25]]
+        .forEach(([seg,mult])=>c[idx(t,seg)]=w*gasUnitCost*mult);
+    c[idx(t,"unserved")]=w*p.unserved_penalty + w*p.ppa_price;
+    c[idx(t,"charge")]=w*0.5; c[idx(t,"discharge")]=w*0.5;
+  }
+  const rows=[]; // [coefs {j:v}, lo, hi]
+  const add=(coefs,lo,hi)=>rows.push([coefs,lo,hi]);
+  add({3:1,2:-6},-Infinity,0); add({2:1,3:-1},-Infinity,0);
+  for (let t=0;t<HOURS;t++) {
+    add({[idx(t,"pv_use")]:1,[idx(t,"wind_use")]:1,[idx(t,"gas")]:1,
+      [idx(t,"discharge")]:1,[idx(t,"unserved")]:1,[idx(t,"export")]:-1,
+      [idx(t,"charge")]:-1,[idx(t,"elec")]:-1}, ctx.demand[t], ctx.demand[t]);
+    add({[idx(t,"pv_use")]:1,0:-ctx.pv_cf[t]},-Infinity,0);
+    add({[idx(t,"wind_use")]:1,1:-ctx.wind_cf[t]},-Infinity,0);
+    add({[idx(t,"charge")]:1,2:-1},-Infinity,0);
+    add({[idx(t,"discharge")]:1,[idx(t,"reserve")]:1,2:-1},-Infinity,0);
+    add({[idx(t,"soc")]:1,3:-1},-Infinity,0);
+    add({[idx(t,"reserve")]:1,[idx(t,"soc")]:-1},-Infinity,0);
+    add({[idx(t,"gas")]:1,4:-1},-Infinity,0);
+    if (algorithm==="milp_pwl") {
+      add({[idx(t,"gas")]:1,[idx(t,"gas_seg1")]:-1,[idx(t,"gas_seg2")]:-1,
+        [idx(t,"gas_seg3")]:-1},0,0);
+      [["gas_seg1",0.35],["gas_seg2",0.35],["gas_seg3",0.30]]
+        .forEach(([seg,frac])=>add({[idx(t,seg)]:1,4:-frac},-Infinity,0));
+    }
+    add({[idx(t,"elec")]:1,5:-1},-Infinity,0);
+    const bigM=Math.max(cl.max_gas,cl.gas,1.0);
+    add({[idx(t,"gas")]:1,[idx(t,"u")]:-bigM},-Infinity,0);
+    const minLoad=sizing?0.35*Math.min(bigM,25.0):0.35*cl.gas;
+    add({[idx(t,"gas")]:1,[idx(t,"u")]:-minLoad},0,Infinity);
+    const prev=t%24?idx(t-1,"soc"):idx(t+23,"soc");
+    add({[idx(t,"soc")]:1,[prev]:-1,[idx(t,"charge")]:-eta,
+      [idx(t,"discharge")]:1/eta},0,0);
+  }
+  const lb=new Float64Array(n), ub=new Float64Array(n).fill(Infinity);
+  const defaults=[cl.pv,cl.wind,cl.bess_mw,cl.bess_mwh,cl.gas,cl.electrolyser];
+  const maxima=[cl.max_pv,cl.max_wind,cl.max_bess_mw,cl.max_bess_mwh,cl.max_gas,cl.max_electrolyser];
+  for (let i=0;i<6;i++) {
+    if (sizing) { lb[i]=cl["min_"+CAP[i]]||0; ub[i]=maxima[i]; }
+    else { lb[i]=defaults[i]; ub[i]=defaults[i]; }
+  }
+  for (let t=0;t<HOURS;t++) {
+    ub[idx(t,"export")]=cl.grid_cap;
+    ub[idx(t,"unserved")]=ctx.demand[t];
+    ub[idx(t,"u")]=1;
+  }
+  // build CPLEX LP text
+  const fmt=v=>Number(v.toPrecision(12)).toString();
+  const term=(coef,j)=>`${coef<0?"-":"+"} ${fmt(Math.abs(coef))} x${j}`;
+  let lp="Minimize\n obj:";
+  for (let j=0;j<n;j++) if (c[j]!==0) lp+=` ${term(c[j],j)}`;
+  lp+="\nSubject To\n";
+  rows.forEach(([coefs,lo,hi],r)=>{
+    const expr=Object.entries(coefs).filter(([,v])=>v!==0)
+      .map(([j,v])=>term(v,j)).join(" ");
+    if (lo===hi) lp+=` r${r}: ${expr} = ${fmt(lo)}\n`;
+    else if (hi!==Infinity) lp+=` r${r}: ${expr} <= ${fmt(hi)}\n`;
+    else lp+=` r${r}: ${expr} >= ${fmt(lo)}\n`;
+  });
+  lp+="Bounds\n";
+  for (let j=0;j<n;j++) {
+    if (lb[j]===ub[j]) lp+=` x${j} = ${fmt(lb[j])}\n`;
+    else if (ub[j]!==Infinity) lp+=` ${fmt(lb[j])} <= x${j} <= ${fmt(ub[j])}\n`;
+    else if (lb[j]!==0) lp+=` x${j} >= ${fmt(lb[j])}\n`;
+  }
+  if (algorithm!=="lp_relaxation") {
+    lp+="Generals\n";
+    for (let t=0;t<HOURS;t++) lp+=` x${idx(t,"u")}`;
+    lp+="\n";
+  }
+  lp+="End\n";
+  const res=highs.solve(lp,{output_flag:false,time_limit:60,mip_rel_gap:0.005});
+  if (res.Status!=="Optimal" && res.Status!=="Time limit reached")
+    throw new Error(`MILP failed: ${res.Status}`);
+  const x=Array.from({length:n},(_,j)=>res.Columns["x"+j]?.Primal??0);
+  const caps=Object.fromEntries(CAP.map((k,i)=>[k,x[i]]));
+  const series={};
+  for (const v of VAR) series[v]=Array.from({length:HOURS},(_,t)=>x[idx(t,v)]);
+  const annual=a=>a.reduce((s,v)=>s+v,0)*WEIGHT;
+  const potential=annual(ctx.pv_cf.map((v,t)=>v*caps.pv+ctx.wind_cf[t]*caps.wind));
+  const usedRen=annual(series.pv_use.map((v,t)=>v+series.wind_use[t]));
+  const exportMwh=annual(series.export), elecMwh=annual(series.elec);
+  const served=annual(ctx.demand.map((d,t)=>d-series.unserved[t]));
+  const exportSum=series.export.reduce((a,b)=>a+b,0);
+  const capture=exportSum>0
+    ? series.export.reduce((s,v,t)=>s+v*ctx.price[t],0)/exportSum : NaN;
+  const share=p.ppa_share/100;
+  const revenue=(exportMwh*(share*p.ppa_price+(1-share)*(Number.isNaN(capture)?0:capture))
+    + served*p.ppa_price + elecMwh*h2Value
+    + annual(series.reserve)*ancillary)/1e6;
+  const excluded=cl.capex_excluded||[];
+  const fuelCarbon=annual(series.gas)*gasUnitCost/1e6 +
+    (excluded.includes("wind")?annual(series.wind_use)*(cl.power_transfer_price||0)/1e6:0);
+  const capex=CAP.reduce((s,k,i)=>s+(excluded.includes(k)?0:caps[k]*p[CAPEX_KEYS[i]]),0);
+  const useful=served+exportMwh+elecMwh;
+  const fin=finance(p,capex,revenue,fuelCarbon,useful);
+  const out={
+    model, model_label:MODELS[model], cluster:cl.name, scenario:sc.name,
+    solver:`${algorithm} (HiGHS), 288 representative hours weighted to 8,760; screening model, not OptimHYSe`,
+    design_mw:Object.fromEntries(CAP.map(k=>[k,round(caps[k],1)])),
+    annual:annualBlock(potential,usedRen,exportMwh,served,annual(ctx.demand),
+      elecMwh,elecMwh*20/1e6,annual(series.gas),annual(series.discharge),
+      caps.bess_mwh,capture),
+    finance_eur_m:fin,
+    dispatch_avg_day:avgDay(series),
+    assumptions:"Synthetic profiles/prices; report capacities where named; capex/finance are editable screening assumptions.",
+    _cashflow:fin.annual_cashflow,
+  };
+  if (model==="ems_performance") out.kpi_deviation={
+    note:"Actual = -8% renewable yield, battery RTE 88%->82%, 4% extra downtime (assumed derates)",
+    renewable_yield_deviation_pct:-8.0, battery_rte_forecast_pct:p.bess_rte,
+    battery_rte_actual_pct:82.0, availability_deviation_pct:-4.0,
+    revenue_at_risk_eur_m:round(0.08*revenue,1),
+    diagnosis_order:["weather/resource","availability","curtailment/grid","battery losses","residual/model error"]};
+  return out;
+}
+
+// ---- engine.py ----
+export function solve(model="sizing", clusterKey="brzezinka", scenarioKey="base",
+                      inputs=null, algorithm="milp", highs=null) {
+  const start=performance.now();
+  let result;
+  if (["milp","milp_pwl","lp_relaxation"].includes(algorithm))
+    result=solveMilp(model,clusterKey,scenarioKey,inputs,algorithm,highs);
+  else if (algorithm==="metaheuristic_ga")
+    result=solveGenetic(model,clusterKey,scenarioKey,inputs);
+  else if (algorithm==="minlp")
+    result=solveMinlp(model,clusterKey,scenarioKey,inputs);
+  else if (algorithm==="greedy")
+    result=solveGreedy(model,clusterKey,scenarioKey,inputs);
+  else throw new Error(`unknown algorithm ${algorithm}`);
+  delete result._unserved_mwh;
+  result.algorithm=algorithm;
+  result.algorithm_label=ALGORITHMS[algorithm];
+  result.algorithm_note=ALGORITHM_NOTES[algorithm];
+  result.runtime_s=round((performance.now()-start)/1000,2);
+  if (model==="ems_performance" && !result.kpi_deviation) {
+    const rev=result.finance_eur_m.revenue;
+    result.kpi_deviation={
+      note:"Actual = -8% renewable yield, battery RTE 88%->82%, 4% extra downtime (assumed derates)",
+      renewable_yield_deviation_pct:-8.0, battery_rte_actual_pct:82.0,
+      availability_deviation_pct:-4.0, revenue_at_risk_eur_m:round(0.08*rev,1),
+      diagnosis_order:["weather/resource","availability","curtailment/grid","battery losses","residual/model error"]};
+  }
+  // cash-flow series for chart: -capex year 0, flat annual CF, debt phase
+  const p={...DEFAULTS,...(inputs||{})};
+  const capex=result.finance_eur_m.capex, cf=result._cashflow;
+  const debt=capex*p.gearing/100, tenor=Math.trunc(p.debt_tenor);
+  const ds=debt>0?debt*crf(p.debt_rate/100,tenor):0;
+  result.cashflow={capex, annual_cf:cf, debt_service:round(ds,1),
+    equity_cf_tenor:round(cf-ds,1), life:Math.trunc(p.life), tenor};
+  delete result._cashflow;
+  return result;
+}

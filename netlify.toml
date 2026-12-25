@@ -1,4 +1,4 @@
 [build]
   publish = "web"
-  # Static site: results are precomputed into web/results.json by the
-  # Python engine in this repo. No build command, no database.
+  # Static site: live in-browser engine (web/engine.js + HiGHS WASM from
+  # CDN). No build command, no database.
