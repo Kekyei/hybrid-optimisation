@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hybrid Optimisation</title>
+<style>
+  :root{
+    --bg:#f3f3f3; --surface:#ffffff; --surface2:#fafafa; --text:#1b1b1b;
+    --muted:#605e5c; --border:#e1dfdd; --accent:#0f6cbd; --accent-soft:#eaf3fb;
+    --neg:#c50f1f; --pos:#107c10; --ribbon:#ffffff;
+    --pv:#e8a33d; --wind:#0f6cbd; --gas:#8a8886; --bess:#8764b8; --elec:#038387;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#1b1a19; --surface:#252423; --surface2:#2b2a29; --text:#f3f2f1;
+      --muted:#a19f9d; --border:#3b3a39; --accent:#4cc2ff; --accent-soft:#12314a;
+      --neg:#f1707b; --pos:#6ccb5f; --ribbon:#252423; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 -apple-system,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text)}
+  header{background:var(--ribbon);border-bottom:1px solid var(--border);padding:8px 16px 0}
+  .title{font-size:15px;font-weight:600;display:flex;gap:8px;align-items:baseline}
+  .title span{font-weight:400;color:var(--muted);font-size:12px}
+  nav{display:flex;gap:2px;margin-top:8px}
+  nav button{appearance:none;border:0;background:none;color:var(--text);font:inherit;
+    padding:6px 14px;border-radius:6px 6px 0 0;cursor:pointer}
+  nav button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent);
+    box-shadow:inset 0 -2px 0 var(--accent);font-weight:600}
+  .ribbon{display:flex;flex-wrap:wrap;gap:16px;background:var(--surface);
+    border-bottom:1px solid var(--border);padding:10px 16px}
+  .field{display:flex;flex-direction:column;gap:3px}
+  .field label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  select{font:inherit;color:var(--text);background:var(--surface2);
+    border:1px solid var(--border);border-radius:4px;padding:5px 8px;min-width:150px}
+  main{display:grid;grid-template-columns:250px 1fr 300px;gap:12px;padding:12px 16px;align-items:start}
+  @media (max-width:1000px){main{grid-template-columns:1fr}}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+  .card h2{font-size:12px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .group{font-size:11px;font-weight:600;color:var(--accent);margin:10px 0 4px}
+  .group:first-of-type{margin-top:0}
+  .param{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--border)}
+  .param:last-child{border-bottom:0}
+  .param .v{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .param .u{color:var(--muted);font-size:11px}
+  .empty{color:var(--muted);font-size:13px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
+  .kpi{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+  .kpi .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+  .kpi .v.neg{color:var(--neg)} .kpi .v.pos{color:var(--pos)}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--border)}
+  th:first-child,td:first-child{text-align:left}
+  tr:last-child td{border-bottom:0}
+  .neg{color:var(--neg)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  section[hidden]{display:none}
+  .wide{padding:12px 16px}
+  footer{padding:10px 16px 18px;color:var(--muted);font-size:12px;border-top:1px solid var(--border)}
+  a{color:var(--accent)}
+  .status{padding:6px 16px;color:var(--muted);font-size:12px;background:var(--surface);border-top:1px solid var(--border)}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">Hybrid Optimisation <span>MILP screening · precomputed</span></div>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-tab="home">Home</button>
+    <button role="tab" aria-selected="false" data-tab="results">Results</button>
+    <button role="tab" aria-selected="false" data-tab="compare">Compare</button>
+    <button role="tab" aria-selected="false" data-tab="help">Help</button>
+  </nav>
+</header>
+
+<div class="ribbon">
+  <div class="field"><label for="model">Model</label><select id="model"></select></div>
+  <div class="field"><label for="cluster">Cluster</label><select id="cluster"></select></div>
+  <div class="field"><label for="scenario">Scenario</label><select id="scenario"></select></div>
+  <div class="field"><label for="algorithm">Algorithm</label>
+    <select id="algorithm" title="This static demo ships MILP results; other algorithms run in the Python package">
+      <option value="milp">MILP</option>
+    </select></div>
+</div>
+
+<section id="tab-home">
+  <main>
+    <div class="card"><h2>Parameters</h2><div id="params"></div></div>
+    <div>
+      <div class="kpis" id="kpis"></div>
+      <div class="card"><h2>Average day dispatch (MW)</h2><div id="chart"></div>
+        <div class="legend" id="legend"></div></div>
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:12px"><h2>Design</h2><div id="design"></div></div>
+      <div class="card"><h2>Finance</h2><div id="finance"></div></div>
+    </div>
+  </main>
+</section>
+
+<section id="tab-results" hidden><div class="wide">
+  <div class="card"><h2>Operation (annual)</h2><div id="annual"></div></div>
+</div></section>
+
+<section id="tab-compare" hidden><div class="wide">
+  <div class="card"><h2>Scenarios — same model &amp; cluster</h2><div id="compare"></div></div>
+</div></section>
+
+<section id="tab-help" hidden><div class="wide">
+  <div class="card"><h2>Help</h2>
+    <p>Pick a <b>Model</b> (the question), a <b>Cluster</b> (the asset), a
+    <b>Scenario</b> (the world). The left pane shows only the parameters
+    relevant to that model and cluster.</p>
+    <p>Results are <b>precomputed screening results</b> from the Python MILP
+    engine in this repo (HiGHS, 288 representative hours weighted to 8,760).
+    Profiles and prices are synthetic; asset names/capacities come from
+    TotalEnergies' Sustainability &amp; Climate 2026 Progress Report.
+    This is <b>not OptimHYSe</b> and not investment advice. Other algorithms
+    (MILP-PWL, LP, genetic, MINLP-style, greedy) and editable inputs run in
+    the Python package.</p>
+    <p>Code: <a href="https://github.com/Kekyei/hybrid-optimisation">github.com/Kekyei/hybrid-optimisation</a></p>
+  </div>
+</div></section>
+
+<div class="status" id="status">Loading…</div>
+<footer>Precomputed MILP screening results · synthetic profiles/prices · not OptimHYSe ·
+<a href="https://github.com/Kekyei/hybrid-optimisation">github.com/Kekyei/hybrid-optimisation</a></footer>
+
+<script>
+const MODELS=[["sizing","Sizing"],["dispatch","Dispatch"],["investment","Investment"],
+  ["battery_stacking","Battery"],["ppa_portfolio","PPA"],["ems_performance","EMS"]];
+const CLUSTERS=[["brzezinka","Brzezinka"],["ascenty","Ascenty"],["zeeland","Zeeland"],
+  ["rio_cullen","Rio Cullen"],["centre_manche","Centre Manche"]];
+const SCENARIOS=[["base","Base"],["high_price","High price"],["cannibalisation","Cannibalisation"],
+  ["capex_inflation","Capex +25%"],["low_resource","Low resource"],["fuel_carbon_stress","Fuel/carbon"]];
+const $=id=>document.getElementById(id);
+let DATA=null;
+
+function fill(id,items){$(id).innerHTML=items.map(([v,l])=>`<option value="${v}">${l}</option>`).join("");}
+fill("model",MODELS); fill("cluster",CLUSTERS); fill("scenario",SCENARIOS);
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
+  ["home","results","compare","help"].forEach(t=>$("tab-"+t).hidden=t!==b.dataset.tab);
+});
+
+const fmt=(v,d=1)=>v==null||Number.isNaN(v)?"—":Number(v).toLocaleString("en-GB",
+  {minimumFractionDigits:d,maximumFractionDigits:d});
+const eur=v=>v==null?"—":(v<0?"−€":"€")+fmt(Math.abs(v),1)+"m";
+
+function table(rows){return "<table>"+rows.map(([k,v])=>
+  `<tr><td>${k}</td><td class="${typeof v==="string"&&v.startsWith("−")?"neg":""}">${v}</td></tr>`).join("")+"</table>";}
+
+function chart(d){
+  if(!d) return "<p class='empty'>No dispatch profile.</p>";
+  const series=[["pv_use","Solar","var(--pv)"],["wind_use","Wind","var(--wind)"],
+    ["gas","Gas","var(--gas)"],["discharge","Battery discharge","var(--bess)"]];
+  const W=640,H=220,P=28, n=24;
+  const totals=Array.from({length:n},(_,h)=>series.reduce((s,[k])=>s+Math.max(0,(d[k]||[])[h]||0),0));
+  const max=Math.max(...totals,1);
+  const x=h=>P+h*(W-2*P)/(n-1), y=v=>H-P-v*(H-2*P)/max;
+  let paths="", base=Array(n).fill(0);
+  for(const [k,,c] of series){
+    const top=base.map((b,h)=>b+Math.max(0,(d[k]||[])[h]||0));
+    const fwd=top.map((v,h)=>`${x(h)},${y(v)}`).join(" ");
+    const back=base.map((v,h)=>`${x(n-1-h)},${y(base[n-1-h])}`).join(" ");
+    paths+=`<polygon points="${fwd} ${back}" fill="${c}" opacity="0.85"/>`;
+    base=top;
+  }
+  $("legend").innerHTML=series.map(([,l,c])=>`<span><span class="sw" style="background:${c}"></span>${l}</span>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Average day dispatch">
+    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="var(--border)"/>
+    ${paths}
+    <text x="${P}" y="${H-8}" font-size="11" fill="var(--muted)">00:00</text>
+    <text x="${W-P-30}" y="${H-8}" font-size="11" fill="var(--muted)">23:00</text>
+    <text x="${P}" y="14" font-size="11" fill="var(--muted)">peak ${fmt(max,0)} MW</text></svg>`;
+}
+
+function render(){
+  if(!DATA) return;
+  const m=$("model").value,c=$("cluster").value,s=$("scenario").value;
+  const r=DATA.results[`${m}|${c}|${s}`];
+  const rel=DATA.relevant[`${m}|${c}`]||[];
+  // left pane: only relevant parameters, grouped
+  if(!rel.length){ $("params").innerHTML="<p class='empty'>No parameters for this selection.</p>"; }
+  else{
+    let html="",group=null;
+    for(const k of rel){ const p=DATA.parameters[k]; if(!p) continue;
+      if(p.group!==group){group=p.group;html+=`<div class="group">${group}</div>`;}
+      html+=`<div class="param"><span>${p.label}</span><span class="v">${fmt(p.default,2)} <span class="u">${p.unit}</span></span></div>`;
+    }
+    $("params").innerHTML=html;
+  }
+  const f=r.finance_eur_m,a=r.annual,d=r.design_mw;
+  const kpi=(k,v,cls="")=>`<div class="kpi"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
+  $("kpis").innerHTML=
+    kpi("Project NPV",eur(f.project_npv),f.project_npv<0?"neg":"pos")+
+    kpi("IRR",fmt(f.project_irr_pct,1)+"%")+
+    kpi("LCOE","€"+fmt(f.lcoe_eur_mwh,1)+"/MWh")+
+    kpi("Export",fmt(a.export_twh,3)+" TWh")+
+    kpi("Curtailment",fmt(a.curtailment_pct,1)+"%");
+  $("chart").innerHTML=chart(r.dispatch_avg_day);
+  $("design").innerHTML=table([
+    ["Solar PV",fmt(d.pv,1)+" MW"],["Wind",fmt(d.wind,1)+" MW"],
+    ["Battery power",fmt(d.bess_mw,1)+" MW"],["Battery energy",fmt(d.bess_mwh,1)+" MWh"],
+    ["Gas",fmt(d.gas,1)+" MW"],["Electrolyser",fmt(d.electrolyser,1)+" MW"]]);
+  $("finance").innerHTML=table([
+    ["Capex",eur(f.capex)],["Revenue /yr",eur(f.revenue)],["EBITDA /yr",eur(f.ebitda)],
+    ["Project NPV",eur(f.project_npv)],["Project IRR",fmt(f.project_irr_pct,1)+"%"],
+    ["Equity NPV",eur(f.equity_npv)],["Equity IRR",fmt(f.equity_irr_pct,1)+"%"],
+    ["LCOE","€"+fmt(f.lcoe_eur_mwh,1)+"/MWh"],["DSCR",fmt(f.dscr,2)+"×"],
+    ["Payback",fmt(f.payback_years,1)+" yrs"]]);
+  $("annual").innerHTML=table([
+    ["Renewable potential",fmt(a.renewable_potential_twh,3)+" TWh"],
+    ["Renewable used",fmt(a.renewable_used_twh,3)+" TWh"],
+    ["Export",fmt(a.export_twh,3)+" TWh"],["Curtailment",fmt(a.curtailment_pct,1)+"%"],
+    ["Firm served",fmt(a.firm_served_twh,3)+" TWh"],
+    ["Firmness",a.firmness_pct==null?"—":fmt(a.firmness_pct,1)+"%"],
+    ["Hydrogen",fmt(a.h2_kt,1)+" kt"],["Gas generation",fmt(a.gas_twh,3)+" TWh"],
+    ["Battery cycles",fmt(a.battery_cycles,0)+"/yr"],
+    ["Capture price","€"+fmt(a.capture_price_eur_mwh,1)+"/MWh"],
+    ["CO₂",fmt(a.co2_kt,1)+" kt"]]);
+  $("compare").innerHTML="<table><tr><th>Scenario</th><th>NPV</th><th>IRR</th><th>LCOE</th>"+
+    "<th>Wind MW</th><th>Battery MW</th><th>Export TWh</th></tr>"+
+    SCENARIOS.map(([sv,label])=>{const q=DATA.results[`${m}|${c}|${sv}`];
+      return `<tr><td>${label}</td><td class="${q.finance_eur_m.project_npv<0?"neg":""}">${eur(q.finance_eur_m.project_npv)}</td>`+
+      `<td>${fmt(q.finance_eur_m.project_irr_pct,1)}%</td><td>€${fmt(q.finance_eur_m.lcoe_eur_mwh,1)}</td>`+
+      `<td>${fmt(q.design_mw.wind,0)}</td><td>${fmt(q.design_mw.bess_mw,0)}</td>`+
+      `<td>${fmt(q.annual.export_twh,3)}</td></tr>`;}).join("")+"</table>";
+  const ml=MODELS.find(x=>x[0]===m)[1],cl=CLUSTERS.find(x=>x[0]===c)[1],
+        sl=SCENARIOS.find(x=>x[0]===s)[1];
+  $("status").textContent=`${ml} · ${cl} · ${sl} · MILP (precomputed)`;
+}
+["model","cluster","scenario"].forEach(id=>$(id).addEventListener("change",render));
+
+fetch("results.json").then(r=>r.json()).then(d=>{DATA=d;render();})
+  .catch(e=>{$("status").textContent="Failed to load results.json: "+e;});
+</script>
+</body>
+</html>

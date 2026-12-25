@@ -1,0 +1,4 @@
+[build]
+  publish = "web"
+  # Static site: results are precomputed into web/results.json by the
+  # Python engine in this repo. No build command, no database.
