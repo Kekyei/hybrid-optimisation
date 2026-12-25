@@ -13,7 +13,6 @@ firmness, curtailment, battery cycles, CO2, dispatch profile.
 
 > Screening model. Profiles and prices are synthetic; asset names/capacities
 > come from TotalEnergies' Sustainability & Climate 2026 Progress Report.
-> This is not OptimHYSe.
 
 ## Install
 
