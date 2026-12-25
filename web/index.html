@@ -21,9 +21,9 @@
   header{background:var(--ribbon);border-bottom:1px solid var(--border);padding:12px 16px 0}
   .title{font-size:17px;font-weight:600;display:flex;gap:8px;align-items:baseline}
   .title span{font-weight:400;color:var(--muted);font-size:12px}
-  nav{display:flex;gap:2px;margin-top:8px}
+  nav{display:flex;gap:2px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
   nav button{appearance:none;border:0;background:none;color:var(--text);font:inherit;min-height:32px;
-    padding:6px 16px;border-radius:6px 6px 0 0;cursor:pointer}
+    padding:6px 16px;border-radius:6px 6px 0 0;cursor:pointer;white-space:nowrap;flex:0 0 auto}
   nav button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent);
     box-shadow:inset 0 -2px 0 var(--accent);font-weight:600}
   .ribbon{display:flex;flex-wrap:wrap;gap:12px;align-items:end;background:var(--surface);
@@ -141,7 +141,7 @@
     font-variant-numeric:tabular-nums}
   .algo-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}
   .algo-code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;line-height:1.7;
-    overflow-x:auto;padding:8px 4px}
+    overflow-x:auto;max-width:100%;padding:8px 4px}
   .algo-line{display:grid;grid-template-columns:32px minmax(0,auto);gap:12px;
     justify-content:start;padding:1px 0;color:var(--muted);
     transition:color .3s ease}
@@ -777,13 +777,13 @@ function algoPseudocode(algo,v,sc,r){
     miqp:[[3,`maximise NPV − degradation·Σ(charge² + discharge²)`],
           [3,`screening DE in browser`]],
     qcp:[[3,`maximise NPV subject to export-variance cap`],
-          [3,`screening DE penalty`]],
+          [3,`penalty λ·max(0, Σ(export−target)² − cap) in screening search`]],
     miqcp:[[3,`maximise NPV subject to variance cap + modules`],
-          [3,`screening DE penalty`]],
+          [3,`penalty λ·max(0, Σ(export−target)² − cap) + module snap`]],
     socp:[[3,`maximise NPV subject to export cone cap`],
-          [3,`screening DE penalty`]],
+          [3,`penalty λ·max(0, ||deviation||₂ − cap) in screening search`]],
     misocp:[[3,`maximise NPV subject to cone cap + modules`],
-          [3,`screening DE penalty`]],
+          [3,`penalty λ·max(0, ||deviation||₂ − cap) + module snap`]],
     bilinear:[[3,`maximise NPV + Σ capture_adj × export[h] × price[h]`],
           [3,`non-convex product · screening DE`]],
     metaheuristic_ga:[[3,`score each design by NPV (fitness)`],

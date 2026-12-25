@@ -549,7 +549,7 @@ function solveScreening(model, clusterKey, scenarioKey, inputs, algorithm) {
   const caps=capsFromXClass(best,cl,algorithm);
   const result=resultFromSim(model,clusterKey,caps,ctx,false);
   const [,series]=simulate(caps,ctx,false);
-  result.solver=`${algorithm} screening formulation (DE + class penalty EUR ${classPenalty(algorithm,caps,ctx,series).toFixed(1)}m NPV); open-stack screening solver`;
+  result.solver=`${algorithm} screening formulation (DE + class penalty EUR ${classPenalty(algorithm,caps,ctx,series).toFixed(1)}m in search objective, reported NPV unpenalised); open-stack screening solver`;
   return result;
 }
 
