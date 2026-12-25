@@ -36,7 +36,12 @@
     border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);padding:6px 18px}
   button.action:disabled{opacity:.55;cursor:wait}
   button.ghost{background:none;color:var(--accent)}
-  main{display:grid;grid-template-columns:340px 1fr 300px;gap:12px;padding:12px 16px;align-items:start}
+  main{display:grid;grid-template-columns:340px 1fr 300px;gap:12px;padding:12px 16px;align-items:stretch}
+  .col{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .col>.card{margin:0!important}
+  .grow{flex:1;display:flex;flex-direction:column}
+  #cashflow{flex:1;display:flex;min-height:180px}
+  #cashflow svg{flex:1;width:100%;height:100%}
   @media (max-width:1000px){main{grid-template-columns:1fr}}
   .card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
   .card h2{font-size:12px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
@@ -52,9 +57,10 @@
   .param .u{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .param .rm{border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0;width:16px}
   .empty{color:var(--muted);font-size:13px}
-  .addrow{display:flex;gap:6px;margin-top:10px}
+  .addrow{display:flex;gap:6px;margin-top:auto;padding-top:10px}
   .addrow select{flex:1;min-width:0}
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media (max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
   .kpi{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
   .kpi .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   .kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -99,20 +105,20 @@
 
 <section id="tab-home">
   <main>
-    <div class="card"><h2>Parameters</h2><div id="params"></div>
+    <div class="card grow"><h2>Parameters</h2><div id="params"></div>
       <div class="addrow"><select id="addparam" title="Add a hypothesis parameter"></select>
       <button class="action ghost" id="addbtn" title="Add parameter">Add</button></div>
     </div>
-    <div>
+    <div class="col">
       <div class="kpis" id="kpis"></div>
       <div class="card" style="margin-bottom:12px"><h2>Average day dispatch (MW)</h2>
         <div id="chart"></div><div class="legend" id="legend"></div></div>
-      <div class="card"><h2>Cash flow (€m/yr)</h2><div id="cashflow"></div></div>
+      <div class="card grow"><h2>Cash flow (€m/yr)</h2><div id="cashflow"></div></div>
     </div>
-    <div>
+    <div class="col">
       <div class="card" style="margin-bottom:12px"><h2>Design</h2><div id="design"></div></div>
       <div class="card" style="margin-bottom:12px"><h2>Operation</h2><div id="operation"></div></div>
-      <div class="card"><h2>Finance</h2><div id="finance"></div></div>
+      <div class="card grow"><h2>Finance</h2><div id="finance"></div></div>
     </div>
   </main>
 </section>
@@ -259,7 +265,7 @@ function cashflowChart(cf){
   const bars=vals.map((v,i)=>`<rect x="${P+i*bw+1}" y="${Math.min(y(v),y(0))}" width="${bw-2}"
     height="${Math.abs(y(v)-y(0))}" fill="${v<0?"var(--neg)":"var(--accent)"}" opacity="0.85">
     <title>Year ${i}: €${fmt(v,1)}m</title></rect>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cash flow">
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none" role="img" aria-label="Cash flow">
     <line x1="${P}" y1="${y(0)}" x2="${W-P}" y2="${y(0)}" stroke="var(--border)"/>${bars}
     <text x="${P}" y="${H-8}" font-size="11" fill="var(--muted)">Year 0 (capex)</text>
     <text x="${W-P-52}" y="${H-8}" font-size="11" fill="var(--muted)">Year ${life}</text></svg>`;
