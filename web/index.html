@@ -302,10 +302,10 @@ function cashflowChart(cf){
   const xticks=years.map(yr=>`<text class="tick" x="${L+yr*bw+bw/2}" y="${H-B+20}" text-anchor="middle">${yr}</text>`).join("");
   $("cf-legend").innerHTML=
     `<span><span class="sw" style="background:var(--neg)"></span>Year 0 capex ${eur(-cf.capex)}</span>`+
-    `<span><span class="sw" style="background:var(--accent)"></span>Annual cash flow ${eur(cf.annual_cf)}/yr</span>`;
+    (cf.tenor>0&&cf.tenor<life?`<span><span class="sw" style="background:var(--accent)"></span>Years 1–${cf.tenor} ${eur(cf.equity_cf_tenor)}/yr</span><span><span class="sw" style="background:var(--accent)"></span>Years ${cf.tenor+1}–${life} ${eur(cf.annual_cf)}/yr</span>`:`<span><span class="sw" style="background:var(--accent)"></span>Annual cash flow ${eur(cf.annual_cf)}/yr</span>`);
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cash flow, million euro per year by project year">
     ${grid}${bars}
-    <line class="axis" x1="${L}" y1="${y(0)}" x2="${W-R}" y2="${y(0)}" stroke-width="1.5"/>
+    <line x1="${L}" y1="${y(0)}" x2="${W-R}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1.5"/>
     ${xticks}
     <text class="axis-title" x="${(L+W-R)/2}" y="${H-6}" text-anchor="middle">Year</text>
     <text class="axis-title" transform="rotate(-90 16 ${(T+H-B)/2})" x="16" y="${(T+H-B)/2}" text-anchor="middle">€m / year</text>
