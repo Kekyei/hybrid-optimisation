@@ -9,6 +9,7 @@ description = "Hybrid renewable energy techno-economic optimisation: sizing, dis
 requires-python = ">=3.10"
 dependencies = ["numpy", "scipy"]
 
+
 [project.scripts]
 hybrid-optimisation = "hybrid_optimisation.cli:main"
 

@@ -62,7 +62,14 @@ export const CAP = ["pv","wind","bess_mw","bess_mwh","gas","electrolyser"];
 export const ALGORITHMS = {
   milp:"MILP exact (linearised) — branch-and-cut, proven optimal for the linear model",
   milp_pwl:"MILP piecewise-linear — convex segments approximate curved equipment costs",
-  lp_relaxation:"LP relaxation — no integer commitment, fast optimistic bound",
+  lp_relaxation:"LP — linear programming relaxation, no integer commitment, fast optimistic bound",
+  qp:"QP — convex quadratic programming, degradation/risk penalty in objective (screening DE)",
+  miqp:"MIQP — integer modules + quadratic degradation objective (screening DE)",
+  qcp:"QCP — quadratically constrained, export-variance cap (screening DE penalty)",
+  miqcp:"MIQCP — integer modules + quadratic export-variance constraint (screening DE penalty)",
+  socp:"SOCP — second-order cone, ||export deviation||2 cap (screening DE penalty)",
+  misocp:"MISOCP — integer modules + second-order cone export cap (screening DE penalty)",
+  bilinear:"Bilinear — non-convex capacity x export cannibalisation product (screening DE)",
   metaheuristic_ga:"Metaheuristic — genetic algorithm sizing search, heuristic dispatch",
   minlp:"MINLP-style nonlinear — differential evolution, curved part-load physics, integer modules",
   greedy:"Greedy EMS heuristic — rule-based dispatch of the report design, no search",
@@ -73,6 +80,13 @@ export const ALGORITHM_NOTES = {
   lp_relaxation:"Gas units can run at fractional commitment. Quickest solve; result is an optimistic bound no real plant can beat.",
   metaheuristic_ga:"Evolutionary search over capacities with rule-based dispatch. No optimality proof; useful when the model is too nonlinear or discrete for MILP.",
   minlp:"Curved physics: gas efficiency falls at part load, electrolyser kg/MWh peaks near 60% load, battery efficiency varies with C-rate; gas/electrolyser sizes snap to integer modules. Most realistic here, slowest, no optimality proof.",
+  qp:"Convex quadratic objective: NPV minus a battery-throughput degradation penalty (charge^2 + discharge^2). Solved at screening grade by differential evolution in the browser.",
+  miqp:"QP degradation objective plus integer equipment modules. Screening DE in the browser.",
+  qcp:"Linear NPV objective with a convex quadratic constraint capping export variance. Screening enforces it as a DE penalty.",
+  miqcp:"QCP export-variance constraint plus integer modules. Screening DE penalty in the browser.",
+  socp:"Second-order cone constraint ||export - target||2 <= cap, same cone family as branch-flow AC-OPF relaxations. Screening DE penalty in the browser.",
+  misocp:"SOCP export cone plus integer modules. Screening DE penalty in the browser.",
+  bilinear:"Non-convex product term: cannibalisation cost grows with renewable capacity x exported energy. Screening DE in the browser.",
   greedy:"Fixed priority rules like a simple EMS. Baseline to judge how much optimisation itself is worth.",
 };
 
@@ -446,6 +460,99 @@ function solveMinlp(model, clusterKey, scenarioKey, inputs) {
   return resultFromSim(model,clusterKey,capsFromX(best,cl,true),ctx,true);
 }
 
+
+// ---- algorithms/screening.py: quadratic/conic/bilinear classes ----
+// HiGHS covers LP/MILP; QP/MIQP/QCP/MIQCP/SOCP/MISOCP/Bilinear are solved
+// here at screening grade by differential evolution with class penalties.
+export const SCREENING_CLASSES=["qp","miqp","qcp","miqcp","socp","misocp","bilinear"];
+const INTEGER_CLASSES=["miqp","miqcp","misocp"];
+const DEGRADATION_EUR=4.0, EXPORT_TARGET_FRAC=0.45, EXPORT_CAP_FRAC=0.20;
+const CONE_PENALTY_EUR_M=0.5, QCP_PENALTY_EUR_M=0.08, BILINEAR_BETA=0.004;
+function classPenalty(algorithm, caps, ctx, series) {
+  const grid=ctx.cl.grid_cap, r=ctx.p.wacc/100, life=Math.trunc(ctx.p.life);
+  const annuity=(1-(1+r)**-life)/r;
+  if (algorithm==="qp"||algorithm==="miqp") {
+    let quad=0;
+    for (let t=0;t<HOURS;t++) quad+=series.charge[t]**2+series.discharge[t]**2;
+    return DEGRADATION_EUR*WEIGHT*quad/Math.max(caps.bess_mw,1)/1e6*annuity;
+  }
+  if (["qcp","miqcp","socp","misocp"].includes(algorithm)) {
+    const target=EXPORT_TARGET_FRAC*grid;
+    let ss=0;
+    for (let t=0;t<HOURS;t++) ss+=(series.export[t]-target)**2;
+    const violation=Math.max(0, Math.sqrt(ss/HOURS)-EXPORT_CAP_FRAC*grid);
+    return (algorithm==="qcp"||algorithm==="miqcp")
+      ? QCP_PENALTY_EUR_M*violation**2 : CONE_PENALTY_EUR_M*violation;
+  }
+  if (algorithm==="bilinear") {
+    const exportMwh=series.export.reduce((a,b)=>a+b,0)*WEIGHT;
+    return BILINEAR_BETA*(caps.pv+caps.wind)*exportMwh/1e6*annuity;
+  }
+  return 0;
+}
+function capsFromXClass(x, cl, algorithm) {
+  const caps=capsFromX(x, cl, INTEGER_CLASSES.includes(algorithm));
+  if (INTEGER_CLASSES.includes(algorithm)) {
+    caps.bess_mw=Math.round(caps.bess_mw/10)*10;
+    caps.bess_mwh=Math.min(caps.bess_mw*Math.max(1,Math.min(6,x[3])), cl.max_bess_mwh);
+  }
+  return caps;
+}
+function solveScreening(model, clusterKey, scenarioKey, inputs, algorithm) {
+  const ctx=prepare(model,clusterKey,scenarioKey,inputs), cl=ctx.cl;
+  const fixed=fixedDesign(cl);
+  if (model!=="sizing") {
+    const result=resultFromSim(model,clusterKey,fixed,ctx,false);
+    result.solver=`${algorithm} screening formulation, fixed design; open-stack screening solver`;
+    return result;
+  }
+  const bounds=searchBounds(cl), lo=bounds.map(b=>b[0]), hi=bounds.map(b=>b[1]);
+  const scoreClass=x=>{
+    const clipped=x.map((v,i)=>Math.min(hi[i],Math.max(lo[i],v)));
+    const caps=capsFromXClass(clipped, cl, algorithm);
+    const result=resultFromSim(model,clusterKey,caps,ctx,false);
+    const [,series]=simulate(caps,ctx,false);
+    return objective(result,ctx)-classPenalty(algorithm,caps,ctx,series);
+  };
+  const rand=rng(11), POP=30, GENS=16, F=0.5, CR=0.7;
+  let pop=Array.from({length:POP},()=>lo.map((l,i)=>l+rand()*(hi[i]-l)));
+  pop[0]=[fixed.pv,fixed.wind,fixed.bess_mw,
+    fixed.bess_mw?fixed.bess_mwh/fixed.bess_mw:2,fixed.gas,fixed.electrolyser]
+    .map((v,i)=>Math.min(hi[i],Math.max(lo[i],v)));
+  let scores=pop.map(scoreClass);
+  for (let gen=0;gen<GENS;gen++) {
+    for (let i=0;i<POP;i++) {
+      let a,b,c; do{a=rand.int(POP)}while(a===i);
+      do{b=rand.int(POP)}while(b===i||b===a);
+      do{c=rand.int(POP)}while(c===i||c===a||c===b);
+      const j0=rand.int(6);
+      const trial=pop[i].map((v,j)=>{
+        const mutant=pop[a][j]+F*(pop[b][j]-pop[c][j]);
+        const val=(j===j0||rand()<CR)?mutant:v;
+        return Math.min(hi[j],Math.max(lo[j],val)); });
+      const s=scoreClass(trial);
+      if (s>scores[i]) { pop[i]=trial; scores[i]=s; }
+    }
+  }
+  let best=pop[scores.indexOf(Math.max(...scores))];
+  let bestScore=scoreClass(best);
+  for (let step=0.05; step>1e-4; step/=2) {
+    let improved=true;
+    while (improved) { improved=false;
+      for (let j=0;j<6;j++) for (const dir of [1,-1]) {
+        const trial=[...best];
+        trial[j]=Math.min(hi[j],Math.max(lo[j],trial[j]+dir*step*(hi[j]-lo[j])));
+        const s=scoreClass(trial);
+        if (s>bestScore) { best=trial; bestScore=s; improved=true; }
+      } }
+  }
+  const caps=capsFromXClass(best,cl,algorithm);
+  const result=resultFromSim(model,clusterKey,caps,ctx,false);
+  const [,series]=simulate(caps,ctx,false);
+  result.solver=`${algorithm} screening formulation (DE + class penalty EUR ${classPenalty(algorithm,caps,ctx,series).toFixed(1)}m NPV); open-stack screening solver`;
+  return result;
+}
+
 function solveGreedy(model, clusterKey, scenarioKey, inputs) {
   const ctx=prepare(model,clusterKey,scenarioKey,inputs);
   return resultFromSim(model,clusterKey,fixedDesign(ctx.cl),ctx,false);
@@ -604,6 +711,8 @@ export function solve(model="sizing", clusterKey="brzezinka", scenarioKey="base"
     result=solveGenetic(model,clusterKey,scenarioKey,inputs);
   else if (algorithm==="minlp")
     result=solveMinlp(model,clusterKey,scenarioKey,inputs);
+  else if (SCREENING_CLASSES.includes(algorithm))
+    result=solveScreening(model,clusterKey,scenarioKey,inputs,algorithm);
   else if (algorithm==="greedy")
     result=solveGreedy(model,clusterKey,scenarioKey,inputs);
   else throw new Error(`unknown algorithm ${algorithm}`);
