@@ -11,6 +11,10 @@ def main():
     ap.add_argument("--cluster", default="brzezinka", choices=list(CLUSTERS))
     ap.add_argument("--scenario", default="base", choices=list(SCENARIOS))
     ap.add_argument("--algorithm", default="milp", choices=list(ALGORITHMS))
+    ap.add_argument("--solver", default="open", choices=["open", "gurobi"],
+                    help="open (default, HiGHS/screening) or gurobi (exact, "
+                         "optional gurobipy + licence; LP/MILP/QP/MIQP/QCP/"
+                         "MIQCP/SOCP/MISOCP/Bilinear)")
     ap.add_argument("--compare", action="store_true", help="run every algorithm")
     ap.add_argument("--list-parameters", action="store_true",
                     help="show relevant vs addable parameters for this selection")
@@ -25,8 +29,12 @@ def main():
     elif a.compare:
         print(json.dumps(compare_algorithms(a.model, a.cluster, a.scenario), indent=1))
     else:
-        print(json.dumps(solve(a.model, a.cluster, a.scenario,
-                               algorithm=a.algorithm), indent=1))
+        try:
+            print(json.dumps(solve(a.model, a.cluster, a.scenario,
+                                   algorithm=a.algorithm, solver=a.solver),
+                             indent=1))
+        except RuntimeError as exc:
+            ap.exit(1, f"error: {exc}\n")
 
 
 if __name__ == "__main__":

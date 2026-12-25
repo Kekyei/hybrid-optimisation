@@ -147,3 +147,91 @@ def result_from_sim(model, cluster_key, caps, ctx, nonlinear=False):
 
 
 CAP = ["pv", "wind", "bess_mw", "bess_mwh", "gas", "electrolyser"]
+
+
+def result_from_series(model, caps, ctx, series, solver_label, weight=WEIGHT):
+    """Finance/result dict from an optimised hourly series (not rule dispatch).
+
+    Same finance formulas as algorithms/milp.py: capture-price export revenue
+    blended with PPA share, served firm block at PPA price, H2 at
+    h2_price x 20 kg/MWh, ancillary reserve revenue, tax/debt/equity block.
+    ``series`` needs pv_use, wind_use, gas, charge, discharge, export, elec,
+    unserved, reserve arrays over the representative hours; ``weight``
+    annualises them (8760 / hours).
+    """
+    p, cl = ctx["p"], ctx["cl"]
+    price, demand = ctx["price"], ctx["demand"]
+    h2_value = p["h2_price"] * 20.0
+    annual = lambda a: float(np.sum(a) * weight)
+    potential = annual(ctx["pv_cf"] * caps["pv"] + ctx["wind_cf"] * caps["wind"])
+    used_ren = annual(series["pv_use"] + series["wind_use"])
+    export_mwh, elec_mwh = annual(series["export"]), annual(series["elec"])
+    served = annual(demand - series["unserved"])
+    capture = float((series["export"] * price).sum() / series["export"].sum()) \
+        if series["export"].sum() > 0 else float("nan")
+    ppa_share = p["ppa_share"] / 100
+    rev_export = export_mwh * (ppa_share * p["ppa_price"]
+                               + (1 - ppa_share) * (capture if capture == capture else 0))
+    revenue = (rev_export + served * p["ppa_price"] + elec_mwh * h2_value
+               + annual(series["reserve"]) * ctx["ancillary"]) / 1e6
+    fuel_carbon = annual(series["gas"]) * ctx["gas_unit_cost"] / 1e6 + (
+        annual(series["wind_use"]) * cl.get("power_transfer_price", 0) / 1e6
+        if "wind" in cl.get("capex_excluded", []) else 0)
+    capex = sum(caps[CAP[i]] * p[CAPEX_KEYS[i]] for i in range(6)
+                if CAP[i] not in cl.get("capex_excluded", []))
+    opex = capex * p["opex_pct"] / 100
+    ebitda = revenue - fuel_carbon - opex
+    dep = capex / p["life"]
+    cf = ebitda - max(0.0, ebitda - dep) * p["tax"] / 100
+    r, life = p["wacc"] / 100, int(p["life"])
+    npv = -capex + cf * (1 - (1 + r) ** -life) / r
+    debt = capex * p["gearing"] / 100
+    tenor = int(p["debt_tenor"])
+    debt_service = debt * crf(p["debt_rate"] / 100, tenor) if debt > 0 else 0.0
+
+    def eq_npv(rate):
+        return -(capex - debt) + sum(
+            ((cf - debt_service) if y <= tenor else cf) / (1 + rate) ** y
+            for y in range(1, life + 1))
+
+    lo_r, hi_r, equity_irr = -0.9, 3.0, float("nan")
+    if capex - debt > 0 and eq_npv(lo_r) * eq_npv(hi_r) < 0:
+        for _ in range(90):
+            mid = (lo_r + hi_r) / 2
+            lo_r, hi_r = (lo_r, mid) if eq_npv(lo_r) * eq_npv(mid) <= 0 else (mid, hi_r)
+        equity_irr = (lo_r + hi_r) / 2
+    useful = served + export_mwh + elec_mwh
+    hours = len(price)
+    return dict(
+        model=model, model_label=MODELS[model], cluster=cl["name"],
+        scenario=ctx["sc"]["name"], solver=solver_label,
+        design_mw={k: round(v, 1) + 0.0 for k, v in caps.items()},
+        annual=dict(
+            renewable_potential_twh=round(potential / 1e6, 3),
+            renewable_used_twh=round(used_ren / 1e6, 3),
+            curtailment_pct=round(100 * (1 - used_ren / potential), 1) if potential else 0,
+            export_twh=round(export_mwh / 1e6, 3), firm_served_twh=round(served / 1e6, 3),
+            firmness_pct=round(100 * served / annual(demand), 1) if demand.sum() else None,
+            electrolyser_twh=round(elec_mwh / 1e6, 3),
+            h2_kt=round(elec_mwh * 20 / 1e6, 1),
+            gas_twh=round(annual(series["gas"]) / 1e6, 3),
+            battery_cycles=round(annual(series["discharge"]) / caps["bess_mwh"], 0) if caps["bess_mwh"] else 0,
+            capture_price_eur_mwh=round(capture, 1) if capture == capture else None,
+            co2_kt=round(annual(series["gas"]) * 0.37 / 1000, 1)),
+        finance_eur_m=dict(
+            capex=round(capex, 1), revenue=round(revenue, 1),
+            fuel_carbon=round(fuel_carbon, 1), opex=round(opex, 1),
+            ebitda=round(ebitda, 1), annual_cashflow=round(cf, 1),
+            project_npv=round(npv, 1),
+            project_irr_pct=round(100 * irr_of(capex, cf, life), 1),
+            equity_npv=round(eq_npv(r + 0.03), 1),
+            equity_irr_pct=round(100 * equity_irr, 1),
+            lcoe_eur_mwh=round((capex * crf(r, life) + opex + fuel_carbon) * 1e6 / useful, 1) if useful else None,
+            dscr=round(cf / debt_service, 2) if debt_service else None,
+            payback_years=round(capex / cf, 1) if cf > 0 else None),
+        dispatch_avg_day={v: [round(float(series[v][h::24].mean()), 1)
+                              for h in range(min(24, hours))]
+                          for v in ["pv_use", "wind_use", "gas", "charge",
+                                    "discharge", "export", "elec"]},
+        assumptions="Synthetic profiles/prices; report capacities where named; capex/finance are editable screening assumptions.",
+        _unserved_mwh=annual(series["unserved"]))

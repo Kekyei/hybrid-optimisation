@@ -5,14 +5,24 @@ from .data import ALGORITHMS, ALGORITHM_NOTES
 
 
 def solve(model="sizing", cluster_key="brzezinka", scenario_key="base",
-          inputs=None, algorithm="milp"):
+          inputs=None, algorithm="milp", solver="open"):
+    """solver="open" (default): HiGHS exact LP/MILP + screening classes.
+    solver="gurobi": exact gurobipy formulation (optional licence backend,
+    algorithms/gurobi_models.py); browser/web demo always uses "open"."""
     if algorithm not in REGISTRY:
         raise ValueError(f"unknown algorithm {algorithm!r}; choose from {list(REGISTRY)}")
+    if solver not in ("open", "gurobi"):
+        raise ValueError(f"unknown solver {solver!r}; choose 'open' or 'gurobi'")
     start = time.time()
-    result = REGISTRY[algorithm](model, cluster_key, scenario_key, inputs)
+    if solver == "gurobi":
+        from .algorithms.gurobi_models import solve_gurobi
+        result = solve_gurobi(model, cluster_key, scenario_key, inputs,
+                              algorithm=algorithm)
+    else:
+        result = REGISTRY[algorithm](model, cluster_key, scenario_key, inputs)
     result.pop("_unserved_mwh", None)
     result["algorithm"] = algorithm
-    result["algorithm_label"] = ALGORITHMS[algorithm]
+    result["algorithm_label"] = ALGORITHMS[algorithm] + (" — exact via Gurobi" if solver == "gurobi" else "")
     result["algorithm_note"] = ALGORITHM_NOTES[algorithm]
     result["runtime_s"] = round(time.time() - start, 2)
     if model == "ems_performance" and "kpi_deviation" not in result:
