@@ -67,11 +67,11 @@ set). The rest are available through **Add parameter** for hypothesis
 testing. Rules live in `parameters.py`: `relevant_parameters()` and
 `addable_parameters()`, mirroring the web app.
 
-## Web demo (Netlify)
+## Web demo (GitHub Pages)
 
 `web/` is a static front-end (no build step, no database) deployed on
-Netlify via `netlify.toml` (publish directory `web`), live at
-https://hybrid-optimisation.netlify.app/. It runs the full engine live in
+GitHub Pages via `.github/workflows/pages.yml` on every push to `main`,
+live at https://kekyei.github.io/hybrid-optimisation/. It runs the full engine live in
 the browser: `web/engine.js` is a formula-for-formula JS port of the
 Python package (data, profiles, simulation, parameter relevance, all
 6 algorithms), with HiGHS compiled to WebAssembly (loaded from CDN) for
