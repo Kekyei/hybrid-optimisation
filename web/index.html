@@ -113,7 +113,7 @@
   .algo-packet{position:absolute;top:42px;left:0;width:12px;height:12px;border-radius:50%;
     background:var(--accent);box-shadow:0 0 0 5px var(--accent-soft);opacity:0;z-index:2;
     transform:translate(-50%,-50%);pointer-events:none;
-    transition:left .9s cubic-bezier(.4,0,.2,1),opacity .3s ease;
+    transition:opacity .3s ease;
     animation:algo-pulse 1.6s ease-in-out infinite}
   @keyframes algo-pulse{0%,100%{box-shadow:0 0 0 4px var(--accent-soft)}50%{box-shadow:0 0 0 9px var(--accent-soft)}}
   .algo-stage{position:relative;background:var(--surface);border:1px solid var(--border);
