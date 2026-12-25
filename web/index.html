@@ -82,7 +82,24 @@
   :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
   .status{padding:8px 16px;color:var(--muted);font-size:12px;background:var(--surface);
     border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-  .gloss dt{font-weight:600;margin-top:12px}.gloss dd{margin:2px 0 0;color:var(--muted)}
+  .help-card{max-width:1080px}
+  .help-card p{max-width:760px;line-height:1.55}
+  #help-search{width:100%;max-width:420px;font:inherit;color:var(--text);
+    background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+    padding:8px 12px;margin:16px 0 4px;min-height:36px}
+  .gloss-count{color:var(--muted);font-size:12px;margin:4px 0 0}
+  .gloss{margin:8px 0 0}
+  @media (min-width:900px){.gloss{columns:2;column-gap:48px}}
+  .gloss-letter{break-inside:avoid-column;margin:0 0 8px}
+  .gloss-letter h3{font-size:20px;font-weight:700;color:var(--accent);
+    margin:20px 0 4px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+  .gloss-entry{break-inside:avoid;padding:10px 0;border-bottom:1px solid var(--border)}
+  .gloss-entry:last-child{border-bottom:0}
+  .gloss dt{font-weight:600;font-size:14px}
+  .gloss-meta{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px;
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+  .gloss dd{margin:3px 0 0;color:var(--muted);line-height:1.55;max-width:760px}
+  .gloss-none{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -146,30 +163,106 @@
 </div></section>
 
 <section id="tab-help" hidden><div class="wide">
-  <div class="card"><h2>Help</h2>
+  <div class="card help-card"><h2>Help</h2>
     <p>Pick a <b>Model</b> (the question), a <b>Cluster</b> (the asset), a
     <b>Scenario</b> (the world) and an <b>Algorithm</b> (the maths), edit the
     parameters on the left, then <b>Run</b>. The left pane shows only the
     parameters relevant to that model and cluster; use <b>Add</b> for a
-    hypothesis parameter.</p>
+    hypothesis parameter. A scenario multiplies your parameters inside the
+    engine — the blue banner above Parameters shows by how much.</p>
     <p>Live screening engine in your browser (HiGHS WASM for the MILP family;
     genetic / MINLP-style / greedy in JS), ported formula-for-formula from
     the Python package in this repo. 288 representative hours weighted to
     8,760. Profiles and prices are synthetic; asset names/capacities come
-    from TotalEnergies' Sustainability &amp; Climate 2026 Progress Report.
-    This is <b>not OptimHYSe</b> and not investment advice.</p>
-    <dl class="gloss">
-      <dt>NPV</dt><dd>Net present value: value created after discounting, €m. Positive = worth building at the WACC.</dd>
-      <dt>IRR</dt><dd>Internal rate of return: the discount rate where NPV = 0.</dd>
-      <dt>LCOE</dt><dd>Levelised cost of energy: lifetime cost per useful MWh.</dd>
-      <dt>DSCR</dt><dd>Debt service coverage ratio: cash flow ÷ debt payments. Lenders want &gt; ~1.2×.</dd>
-      <dt>Capture price</dt><dd>Average price actually received for exported energy.</dd>
-      <dt>Curtailment</dt><dd>Renewable energy generated but not used or exported.</dd>
-      <dt>Firmness</dt><dd>Share of the firm block actually served.</dd>
-      <dt>MILP / LP / MINLP</dt><dd>Mixed-integer linear programming (exact for the linearised model) / its LP relaxation (optimistic bound) / nonlinear curved physics with integer modules (no optimality proof).</dd>
-      <dt>Ancillary price</dt><dd>Payment for battery reserve capacity held for grid services, €/MW/h.</dd>
-      <dt>WACC</dt><dd>Weighted average cost of capital: the discount rate.</dd>
+    from TotalEnergies' Sustainability &amp; Climate 2026 Progress Report.</p>
+    <input id="help-search" type="search" placeholder="Search the glossary…"
+      aria-label="Search the glossary" autocomplete="off">
+    <p class="gloss-count" id="gloss-count"></p>
+    <dl class="gloss" id="gloss">
+      <section class="gloss-letter" data-letter="A"><h3>A</h3>
+        <div class="gloss-entry"><dt>Algorithm</dt><dd>The maths method used to find the best answer. You choose it in the Algorithm dropdown — MILP, Genetic, MINLP and the others below.</dd></div>
+        <div class="gloss-entry"><dt>Ancillary</dt><dd>Extra services that help keep the grid stable, like standing ready to supply power at short notice. Batteries earn money from this, not just from selling energy.</dd></div>
+        <div class="gloss-entry"><dt>Ancillary price <span class="gloss-meta">€/MW/h · default 9</span></dt><dd>What the grid pays a battery for each MW it keeps ready for one hour. At 9, keeping 1 MW ready all year earns about €79,000.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="B"><h3>B</h3>
+        <div class="gloss-entry"><dt>Battery RTE <span class="gloss-meta">% · default 88</span></dt><dd>Round-trip efficiency: how much energy you get back from a battery. Store 100 MWh at 88% and you get 88 MWh back — 12 is lost as heat.</dd></div>
+        <div class="gloss-entry"><dt>BESS capex MW <span class="gloss-meta">€m/MW · default 0.12</span></dt><dd>Build cost of battery power — how fast it can charge or discharge. A 100 MW battery costs 100 × 0.12 = €12m for the power part. BESS means battery energy storage system.</dd></div>
+        <div class="gloss-entry"><dt>BESS capex MWh <span class="gloss-meta">€m/MWh · default 0.28</span></dt><dd>Build cost of battery energy — how much it can store, its tank size. A 200 MWh battery costs 200 × 0.28 = €56m for the storage part, on top of the power part.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="C"><h3>C</h3>
+        <div class="gloss-entry"><dt>Capex</dt><dd>Capital expenditure: the one-time cost to build the plant, before it earns anything. Brzezinka&#x27;s capex is about €572m.</dd></div>
+        <div class="gloss-entry"><dt>Capture price <span class="gloss-meta">€/MWh</span></dt><dd>The average price you actually receive for the energy you sell, weighted by when you generate. Solar floods the market at midday when prices are low, so its capture price is lower than the average market price.</dd></div>
+        <div class="gloss-entry"><dt>Carbon cost <span class="gloss-meta">€/MWh · default 28</span></dt><dd>The cost of the CO₂ a gas plant emits, per MWh of gas burned. Higher carbon cost makes gas power more expensive and renewables more attractive.</dd></div>
+        <div class="gloss-entry"><dt>Curtailment <span class="gloss-meta">%</span></dt><dd>Renewable energy that was available but thrown away because the grid connection was full or nobody needed it. 0.1% means almost nothing is wasted.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="D"><h3>D</h3>
+        <div class="gloss-entry"><dt>Debt rate <span class="gloss-meta">% · default 5</span></dt><dd>The interest rate on the loan used to build the plant. Borrow €100m at 5% and you pay about €5m interest in the first year.</dd></div>
+        <div class="gloss-entry"><dt>Debt tenor <span class="gloss-meta">years · default 15</span></dt><dd>How many years you have to repay the loan. Longer tenor means smaller yearly payments, but more interest paid in total.</dd></div>
+        <div class="gloss-entry"><dt>Dispatch</dt><dd>Deciding how a fixed plant runs hour by hour: when to charge the battery, when to discharge, when to export. The Dispatch model cannot change the plant&#x27;s size.</dd></div>
+        <div class="gloss-entry"><dt>DSCR <span class="gloss-meta">×</span></dt><dd>Debt service coverage ratio: yearly cash flow divided by yearly loan payments. 1.69× means cash covers payments 1.69 times. Lenders usually want at least about 1.2×.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="E"><h3>E</h3>
+        <div class="gloss-entry"><dt>EBITDA <span class="gloss-meta">€m/yr</span></dt><dd>Yearly cash the plant makes after running costs, before loan payments and tax. Revenue €85.9m minus running costs gives EBITDA of about €73.3m at Brzezinka.</dd></div>
+        <div class="gloss-entry"><dt>Electrolyser</dt><dd>A machine that uses electricity to split water into hydrogen and oxygen. Zeeland&#x27;s 250 MW electrolyser makes up to 30,000 tonnes of hydrogen a year.</dd></div>
+        <div class="gloss-entry"><dt>Electrolyser capex <span class="gloss-meta">€m/MW · default 2.40</span></dt><dd>Build cost per MW of electrolyser. Zeeland&#x27;s 250 MW × 2.40 = €600m — the most expensive machine in this tool per MW.</dd></div>
+        <div class="gloss-entry"><dt>Equity IRR <span class="gloss-meta">%</span></dt><dd>The yearly return on the owner&#x27;s own money only, after borrowing the rest. Borrowing cheaply lifts it above the project IRR — 13.8% versus 9.5% at Brzezinka — but also adds risk.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="F"><h3>F</h3>
+        <div class="gloss-entry"><dt>Firmness <span class="gloss-meta">%</span></dt><dd>For plants that promise steady power around the clock: the share of that promise actually delivered. 96.9% firm means the promise was kept 96.9% of the time.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="G"><h3>G</h3>
+        <div class="gloss-entry"><dt>Gas capex <span class="gloss-meta">€m/MW · default 0.90</span></dt><dd>Build cost per MW of gas plant. A 10 MW gas unit costs 10 × 0.90 = €9m to build, before fuel.</dd></div>
+        <div class="gloss-entry"><dt>Gas cost <span class="gloss-meta">€/MWh · default 58</span></dt><dd>The price of the gas fuel itself, per MWh burned. Every hour a gas plant runs, it pays this plus the carbon cost.</dd></div>
+        <div class="gloss-entry"><dt>Gearing <span class="gloss-meta">% · default 65</span></dt><dd>The share of the build cost paid with borrowed money. 65% gearing on €100m capex means €65m loan and €35m of the owner&#x27;s own money.</dd></div>
+        <div class="gloss-entry"><dt>Genetic</dt><dd>An algorithm that breeds designs like evolution: keep the best, mix them, mutate a little, repeat. No proof the answer is the very best, but it handles messy problems MILP cannot.</dd></div>
+        <div class="gloss-entry"><dt>Greedy</dt><dd>The simplest algorithm: fixed priority rules, like a basic control system, with no searching for a better design. Use it as a baseline to see how much optimisation itself is worth.</dd></div>
+        <div class="gloss-entry"><dt>Grid connection <span class="gloss-meta">MW</span></dt><dd>The cable to the electricity grid and its maximum flow. Brzezinka&#x27;s solar, wind and battery share one connection — that shared limit is exactly why combining them works.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="H"><h3>H</h3>
+        <div class="gloss-entry"><dt>H2 price <span class="gloss-meta">€/kg · default 5</span></dt><dd>The selling price of hydrogen, per kilogram. At €5/kg, Zeeland&#x27;s 28,700 tonnes a year would earn about €144m before costs.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="I"><h3>I</h3>
+        <div class="gloss-entry"><dt>IRR <span class="gloss-meta">%</span></dt><dd>Internal rate of return: the project&#x27;s yearly return, like an interest rate on your money. If IRR is above WACC, the project creates value. Brzezinka: 9.5% versus 7%.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="L"><h3>L</h3>
+        <div class="gloss-entry"><dt>LCOE <span class="gloss-meta">€/MWh</span></dt><dd>Levelised cost of energy: the lifetime cost of making one MWh, build and running costs included. Sell above your LCOE and you profit. Brzezinka: €58.0/MWh.</dd></div>
+        <div class="gloss-entry"><dt>Life <span class="gloss-meta">years · default 25</span></dt><dd>How many years the plant operates and earns money. A longer life spreads the build cost over more years, so LCOE falls.</dd></div>
+        <div class="gloss-entry"><dt>LP</dt><dd>LP relaxation: MILP with the on/off switches allowed to be fractional, like a gas plant being 0.4 on. Fast, and gives an optimistic best-case bound no real plant can beat.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="M"><h3>M</h3>
+        <div class="gloss-entry"><dt>MILP</dt><dd>Mixed-integer linear programming: exact maths with on/off decisions, solved to a proven best answer — for the simplified straight-line model, not for reality. The default algorithm.</dd></div>
+        <div class="gloss-entry"><dt>MILP-PWL</dt><dd>MILP where curved costs are approximated by straight-line segments, like drawing a curve with a ruler in pieces. Still proven optimal, closer to real equipment behaviour.</dd></div>
+        <div class="gloss-entry"><dt>MINLP</dt><dd>Maths with real curved physics: gas efficiency falls at part load, electrolyser output peaks near 60% load. Most realistic here, slowest, and no proof the answer is the very best.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="N"><h3>N</h3>
+        <div class="gloss-entry"><dt>NPV <span class="gloss-meta">€m</span></dt><dd>Net present value: value created after all costs, with future money shrunk to today&#x27;s worth. Positive means worth building. Brzezinka: +€135.4m.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="O"><h3>O</h3>
+        <div class="gloss-entry"><dt>Opex <span class="gloss-meta">%/yr · default 2.2</span></dt><dd>Operating expenditure: yearly running costs — maintenance, staff, insurance — as a percentage of build cost. 2.2% of €572m is about €12.6m every year.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="P"><h3>P</h3>
+        <div class="gloss-entry"><dt>Payback <span class="gloss-meta">years</span></dt><dd>How long until the plant has earned back its build cost. Brzezinka pays back in 9.4 years, then earns for the remaining 15+ years of its life.</dd></div>
+        <div class="gloss-entry"><dt>PPA</dt><dd>Power purchase agreement: a long-term contract to sell power at a fixed price to one buyer, instead of gambling on market prices every hour.</dd></div>
+        <div class="gloss-entry"><dt>PPA price <span class="gloss-meta">€/MWh · default 85</span></dt><dd>The fixed price in that contract. Every MWh sold under the PPA earns €85, whatever the market price is that hour.</dd></div>
+        <div class="gloss-entry"><dt>PPA share <span class="gloss-meta">% · default 70</span></dt><dd>The share of your energy sold under the fixed-price contract. 70% under PPA means the other 30% is sold at market prices.</dd></div>
+        <div class="gloss-entry"><dt>PV capex <span class="gloss-meta">€m/MW · default 0.75</span></dt><dd>Build cost per MW of solar panels (PV means photovoltaic, turning light into electricity). 100 MW of solar costs 100 × 0.75 = €75m.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="S"><h3>S</h3>
+        <div class="gloss-entry"><dt>Scenario</dt><dd>A different possible future — high prices, cheap prices, expensive building — applied as multipliers on top of your parameters. A project that only works in the Base scenario is fragile.</dd></div>
+        <div class="gloss-entry"><dt>Sizing</dt><dd>Choosing how big each part should be: MW of solar, wind, battery. Prices in, sizes out. The Sizing model answers &#x27;what should we build?&#x27;</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="T"><h3>T</h3>
+        <div class="gloss-entry"><dt>Tax <span class="gloss-meta">% · default 25</span></dt><dd>Tax on profit. Earn €100m profit at 25% tax and €25m goes to the government, €75m stays.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="U"><h3>U</h3>
+        <div class="gloss-entry"><dt>Unserved penalty <span class="gloss-meta">€/MWh · default 300</span></dt><dd>The fine for failing to deliver promised firm power, per MWh missed. It is set high on purpose so the optimiser works hard to keep its promise.</dd></div>
+      </section>
+      <section class="gloss-letter" data-letter="W"><h3>W</h3>
+        <div class="gloss-entry"><dt>WACC <span class="gloss-meta">% · default 7</span></dt><dd>Weighted average cost of capital: the return investors demand, used to shrink future money to today&#x27;s value. Higher WACC makes future earnings worth less, so NPV falls.</dd></div>
+        <div class="gloss-entry"><dt>Wind capex <span class="gloss-meta">€m/MW · default 1.40</span></dt><dd>Build cost per MW of wind turbines — almost double solar per MW. 100 MW of wind costs 100 × 1.40 = €140m, but it generates at night and in winter too.</dd></div>
+      </section>
     </dl>
+    <p class="gloss-none" id="gloss-none" hidden>No matches. Try a shorter word.</p>
     <p>Code: <a href="https://github.com/Kekyei/hybrid-optimisation">github.com/Kekyei/hybrid-optimisation</a></p>
   </div>
 </div></section>
@@ -502,6 +595,25 @@ $("export").onclick=()=>{
   a.href=URL.createObjectURL(blob); a.download="hybrid-optimisation-result.json"; a.click();
   URL.revokeObjectURL(a.href);
 };
+
+// Glossary live search
+(function(){
+  const input=$("help-search"),entries=[...document.querySelectorAll(".gloss-entry")],
+    sections=[...document.querySelectorAll(".gloss-letter")];
+  const update=()=>{
+    const q=input.value.trim().toLowerCase();let shown=0;
+    for(const e of entries){
+      const hit=!q||e.textContent.toLowerCase().includes(q);
+      e.hidden=!hit; if(hit)shown++;
+    }
+    for(const sec of sections)
+      sec.hidden=![...sec.querySelectorAll(".gloss-entry")].some(e=>!e.hidden);
+    $("gloss-none").hidden=shown>0;
+    $("gloss-count").textContent=q?shown+" of "+entries.length+" terms":
+      entries.length+" terms, A–Z";
+  };
+  input.addEventListener("input",update); update();
+})();
 
 renderParams();
 import("https://cdn.jsdelivr.net/npm/highs@1.16.1/build/highs.mjs")
