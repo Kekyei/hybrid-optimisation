@@ -40,9 +40,10 @@
   .col{display:flex;flex-direction:column;gap:12px;min-width:0}
   .col>.card{margin:0!important}
   .grow{flex:1;display:flex;flex-direction:column}
-  #cashflow{flex:1;display:flex;min-height:240px}
-  #cashflow svg,#chart svg{display:block;width:100%}
-  #cashflow svg{flex:1;height:100%}
+  #chart{width:100%;height:320px}
+  #cashflow{flex:1;width:100%;min-height:240px}
+  .chart-fallback{display:flex;align-items:center;justify-content:center;height:100%;
+    min-height:240px;margin:0;color:var(--muted);font-size:13px;text-align:center;padding:16px}
   @media (max-width:1000px){main{grid-template-columns:1fr}}
   .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
   .card h2{font-size:13px;font-weight:600;margin:0 0 12px;color:var(--text);letter-spacing:.01em}
@@ -78,11 +79,6 @@
   .wide{padding:12px 16px;display:grid;gap:12px}
   a{color:var(--accent)}
   :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
-  svg text{font-family:inherit;font-variant-numeric:tabular-nums}
-  .axis-title{font-size:12px;font-weight:600;fill:var(--muted)}
-  .tick{font-size:12px;fill:var(--muted)}
-  .grid{stroke:var(--border);stroke-width:1}
-  .axis{stroke:var(--muted);stroke-width:1;opacity:.55}
   .status{padding:8px 16px;color:var(--muted);font-size:12px;background:var(--surface);
     border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .gloss dt{font-weight:600;margin-top:12px}.gloss dd{margin:2px 0 0;color:var(--muted)}
@@ -119,8 +115,8 @@
     <div class="col">
       <div class="kpis" id="kpis"></div>
       <div class="card"><h2>Average day dispatch</h2>
-        <div id="chart"></div><div class="legend" id="legend"></div></div>
-      <div class="card grow"><h2>Cash flow</h2><div id="cashflow"></div><div class="legend" id="cf-legend"></div></div>
+        <div id="chart" role="img" aria-label="Average day dispatch, megawatts by hour of day. Hover to inspect values."></div></div>
+      <div class="card grow"><h2>Cash flow</h2><div id="cashflow" role="img" aria-label="Cash flow, million euro per year by project year. Hover to inspect values."></div><div class="legend" id="cf-legend"></div></div>
     </div>
     <div class="col">
       <div class="card"><h2>Design</h2><div id="design"></div></div>
@@ -179,6 +175,7 @@
 
 <div class="status"><span id="status">Loading solver…</span><span id="runtime"></span></div>
 
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
 <script type="module">
 import {solve, relevantParameters, addableParameters, PARAMETERS, DEFAULTS,
   MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES} from "./engine.js";
@@ -203,6 +200,7 @@ fill("scenario",SCENARIO_OPTS); fill("algorithm",ALGO_OPTS);
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
   ["home","inputs","results","compare","help"].forEach(t=>$("tab-"+t).hidden=t!==b.dataset.tab);
+  if(b.dataset.tab==="home") requestAnimationFrame(resizeCharts);
 });
 
 const fmt=(v,d=1)=>v==null||Number.isNaN(v)?"—":Number(v).toLocaleString("en-GB",
@@ -243,74 +241,148 @@ function renderParams(){
 }
 $("addbtn").onclick=()=>{ const k=$("addparam").value; if(k){added.add(k);renderParams();} };
 
-function niceTicks(min,max,count=5){
-  if(!(max>min)) max=min+1;
-  const raw=(max-min)/count, mag=10**Math.floor(Math.log10(raw));
-  const step=[1,2,2.5,5,10].map(m=>m*mag).find(v=>v>=raw)||10*mag;
-  const lo=Math.floor(min/step)*step, hi=Math.ceil(max/step)*step, ticks=[];
-  for(let v=lo;v<=hi+step/2;v+=step) ticks.push(Math.round(v*1e6)/1e6);
-  return {lo,hi,ticks,step};
+// --- Charts: Apache ECharts 5.6.0 (CDN), hover crosshair + tooltip ---
+let dispatchChart=null, cashflowChartInst=null;
+function chartTheme(){
+  const cs=getComputedStyle(document.documentElement), v=n=>cs.getPropertyValue(n).trim();
+  return {text:v("--text"),muted:v("--muted"),border:v("--border"),surface:v("--surface"),
+    accent:v("--accent"),neg:v("--neg"),pv:v("--pv"),wind:v("--accent"),
+    gas:v("--gas"),bess:v("--bess")};
 }
-const tickFmt=v=>fmt(v,Math.abs(v)<10&&v%1!==0?1:0).replace("-","−");
-
-function chart(d){
-  const series=[["pv_use","Solar","var(--pv)"],["wind_use","Wind","var(--wind)"],
-    ["gas","Gas","var(--gas)"],["discharge","Battery discharge","var(--bess)"]];
-  const el=$("chart"), W=Math.max(360,Math.min(1400,el.clientWidth||1000));
-  const H=Math.round(Math.max(260,Math.min(340,W*0.32)));
-  const L=60,R=16,T=24,B=48,n=24;
-  const totals=Array.from({length:n},(_,h)=>series.reduce((s,[k])=>s+Math.max(0,(d[k]||[])[h]||0),0));
-  const peak=Math.max(...totals,1), peakH=totals.indexOf(peak);
-  const {hi,ticks}=niceTicks(0,peak,5);
-  const x=h=>L+h*(W-L-R)/(n-1), y=v=>T+(H-T-B)*(1-v/hi);
-  let paths="",base=Array(n).fill(0);
-  for(const [k,,col] of series){
-    const top=base.map((b,h)=>b+Math.max(0,(d[k]||[])[h]||0));
-    paths+=`<polygon points="${top.map((v,h)=>`${x(h).toFixed(1)},${y(v).toFixed(1)}`).join(" ")} `+
-      `${base.map((v,h)=>`${x(n-1-h).toFixed(1)},${y(base[n-1-h]).toFixed(1)}`).join(" ")}" fill="${col}" opacity="0.88"/>`;
-    base=top;
+function axisStyle(c,name){
+  return {name,nameLocation:"middle",nameGap:30,
+    nameTextStyle:{color:c.muted,fontSize:12,fontWeight:600},
+    axisLine:{lineStyle:{color:c.border}},axisTick:{show:false},
+    axisLabel:{color:c.muted,fontSize:12,fontFamily:"inherit"}};
+}
+function tooltipStyle(c){
+  return {trigger:"axis",confine:true,backgroundColor:c.surface,borderColor:c.border,
+    borderWidth:1,padding:[8,12],textStyle:{color:c.text,fontSize:12},
+    extraCssText:"box-shadow:0 4px 16px rgba(0,0,0,.14);border-radius:8px;font-variant-numeric:tabular-nums",
+    axisPointer:{type:"line",snap:true,
+      lineStyle:{color:c.muted,width:1,type:"solid"},
+      label:{show:false}}};
+}
+// CHART_OPTION_BUILDERS_START
+function dispatchOption(d,c){
+  const defs=[["pv_use","Solar",c.pv],["wind_use","Wind",c.wind],
+    ["gas","Gas",c.gas],["discharge","Battery discharge",c.bess]];
+  const data=defs.map(([k])=>Array.from({length:24},(_,h)=>Math.max(0,(d[k]||[])[h]||0)));
+  const totals=Array.from({length:24},(_,h)=>data.reduce((t,s)=>t+s[h],0));
+  const peak=Math.max(...totals,0), peakH=totals.indexOf(peak);
+  const mag=10**Math.floor(Math.log10(Math.max(peak,1)));
+  const yMax=Math.max(mag,Math.ceil(peak*1.15/(mag/2))*(mag/2));
+  return {
+    animationDuration:300,animationDurationUpdate:300,
+    color:defs.map(x=>x[2]),
+    grid:{left:8,right:16,top:32,bottom:64,containLabel:true},
+    legend:{bottom:0,itemWidth:12,itemHeight:8,icon:"roundRect",
+      textStyle:{color:c.muted,fontSize:12}},
+    tooltip:{...tooltipStyle(c),
+      formatter:params=>{
+        const total=params.reduce((t,p)=>t+(+p.value||0),0);
+        const rows=params.map(p=>
+          `<div style="display:flex;justify-content:space-between;gap:24px">`+
+          `<span>${p.marker}${p.seriesName}</span><b>${fmt(p.value,1)} MW</b></div>`).join("");
+        return `<div style="font-weight:600;margin-bottom:4px">${params[0].axisValue}:00</div>`+
+          rows+`<div style="display:flex;justify-content:space-between;gap:24px;`+
+          `border-top:1px solid ${c.border};margin-top:4px;padding-top:4px">`+
+          `<span>Total</span><b>${fmt(total,1)} MW</b></div>`;
+      }},
+    xAxis:{type:"category",boundaryGap:false,
+      data:Array.from({length:24},(_,h)=>String(h).padStart(2,"0")),
+      ...axisStyle(c,"Hour of day"),
+      axisLabel:{color:c.muted,fontSize:12,
+        interval:(i)=>i%4===0||i===23}},
+    yAxis:{type:"value",min:0,max:yMax,splitNumber:5,
+      ...axisStyle(c,"MW"),nameLocation:"end",nameGap:12,
+      nameTextStyle:{color:c.muted,fontSize:12,fontWeight:600,align:"left"},
+      splitLine:{lineStyle:{color:c.border,width:1}}},
+    series:defs.map(([k,name,col],i)=>({
+      name,type:"line",stack:"total",data:data[i],symbol:"circle",symbolSize:6,
+      showSymbol:false,smooth:false,lineStyle:{width:0,color:col},
+      areaStyle:{color:col,opacity:0.88},itemStyle:{color:col},
+      emphasis:{focus:"series"},
+      ...(i===0&&peak>0?{markPoint:{symbol:"circle",symbolSize:8,silent:true,
+        itemStyle:{color:c.text},
+        label:{show:true,position:"top",distance:6,color:c.text,fontSize:12,
+          fontWeight:600,formatter:`Peak ${fmt(peak,0)} MW`},
+        data:[{coord:[peakH,peak]}]}}:{})
+    }))
+  };
+}
+function cashflowOption(cf,c){
+  const life=cf.life;
+  const vals=[-cf.capex,...Array.from({length:life},
+    (_,i)=>i<cf.tenor?cf.equity_cf_tenor:cf.annual_cf)];
+  return {
+    animationDuration:300,animationDurationUpdate:300,
+    grid:{left:8,right:16,top:32,bottom:48,containLabel:true},
+    tooltip:{...tooltipStyle(c),
+      formatter:params=>{
+        const p=params[0], yr=+p.axisValue;
+        const label=yr===0?"Capex":"Annual cash flow";
+        return `<div style="font-weight:600;margin-bottom:4px">Year ${yr}</div>`+
+          `<div style="display:flex;justify-content:space-between;gap:24px">`+
+          `<span>${p.marker}${label}</span><b>${eur(p.value)}${yr===0?"":"/yr"}</b></div>`;
+      }},
+    xAxis:{type:"category",
+      data:Array.from({length:life+1},(_,i)=>String(i)),
+      ...axisStyle(c,"Year"),
+      axisLabel:{color:c.muted,fontSize:12,
+        interval:(i)=>i%5===0||i===life}},
+    yAxis:{type:"value",splitNumber:5,
+      ...axisStyle(c,"€m / year"),nameLocation:"end",nameGap:12,
+      nameTextStyle:{color:c.muted,fontSize:12,fontWeight:600,align:"left"},
+      axisLabel:{color:c.muted,fontSize:12,
+        formatter:v=>String(v).replace("-","−")},
+      splitLine:{lineStyle:{color:c.border,width:1}}},
+    series:[{name:"Cash flow",type:"bar",barCategoryGap:"30%",
+      data:vals.map(v=>({value:v,itemStyle:{
+        color:v<0?c.neg:c.accent,
+        borderRadius:v<0?[0,0,2,2]:[2,2,0,0]}})),
+      emphasis:{itemStyle:{opacity:0.85}},
+      markLine:{silent:true,symbol:"none",label:{show:false},
+        lineStyle:{color:c.muted,width:1.5},data:[{yAxis:0}]}}]
+  };
+}
+// CHART_OPTION_BUILDERS_END
+function ensureChart(el,existing){
+  if(!window.echarts){
+    if(existing&&!existing.isDisposed()) existing.dispose();
+    el.innerHTML="<p class='chart-fallback'>Chart library failed to load — "+
+      "check your connection and refresh. Results still calculate.</p>";
+    return null;
   }
-  const grid=ticks.map(v=>`<line class="grid" x1="${L}" y1="${y(v)}" x2="${W-R}" y2="${y(v)}"/>`+
-    `<text class="tick" x="${L-8}" y="${y(v)+4}" text-anchor="end">${tickFmt(v)}</text>`).join("");
-  const xticks=[0,4,8,12,16,20,23].map(h=>
-    `<text class="tick" x="${x(h)}" y="${H-B+20}" text-anchor="middle">${String(h).padStart(2,"0")}</text>`).join("");
-  $("legend").innerHTML=series.map(([,l,col])=>`<span><span class="sw" style="background:${col}"></span>${l}</span>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Average day dispatch, megawatts by hour of day">
-    ${grid}${paths}
-    <line class="axis" x1="${L}" y1="${y(0)}" x2="${W-R}" y2="${y(0)}"/>
-    <circle cx="${x(peakH)}" cy="${y(peak)}" r="3.5" fill="var(--text)"/>
-    <text class="tick" x="${Math.min(x(peakH)+8,W-R-92)}" y="${Math.max(y(peak)-8,14)}" font-weight="600" fill="var(--text)">Peak ${fmt(peak,0)} MW</text>
-    ${xticks}
-    <text class="axis-title" x="${(L+W-R)/2}" y="${H-6}" text-anchor="middle">Hour of day</text>
-    <text class="axis-title" transform="rotate(-90 16 ${(T+H-B)/2})" x="16" y="${(T+H-B)/2}" text-anchor="middle">MW</text>
-  </svg>`;
+  if(existing&&!existing.isDisposed()) return existing;
+  el.innerHTML="";
+  return window.echarts.init(el,null,{renderer:"canvas"});
 }
-function cashflowChart(cf){
-  const el=$("cashflow"), W=Math.max(360,Math.min(1400,el.clientWidth||1000));
-  const H=Math.max(260,Math.min(420,el.clientHeight||280));
-  const L=68,R=16,T=28,B=48,life=cf.life;
-  const vals=[-cf.capex,...Array.from({length:life},(_,i)=>i<cf.tenor?cf.equity_cf_tenor:cf.annual_cf)];
-  const {lo,hi,ticks}=niceTicks(Math.min(...vals,0),Math.max(...vals,0),5);
-  const bw=(W-L-R)/(life+1), y=v=>T+(hi-v)*(H-T-B)/(hi-lo||1);
-  const bars=vals.map((v,i)=>`<rect x="${(L+i*bw+1).toFixed(1)}" y="${Math.min(y(v),y(0)).toFixed(1)}" width="${Math.max(bw-2,1).toFixed(1)}"
-    height="${Math.abs(y(v)-y(0)).toFixed(1)}" rx="2" fill="${v<0?"var(--neg)":"var(--accent)"}" opacity="0.9">
-    <title>Year ${i}: ${eur(v)}</title></rect>`).join("");
-  const grid=ticks.map(v=>`<line class="grid" x1="${L}" y1="${y(v)}" x2="${W-R}" y2="${y(v)}"/>`+
-    `<text class="tick" x="${L-8}" y="${y(v)+4}" text-anchor="end">${tickFmt(v)}</text>`).join("");
-  const years=[]; for(let yr=0;yr<=life;yr+=5) years.push(yr);
-  if(years[years.length-1]!==life) years.push(life);
-  const xticks=years.map(yr=>`<text class="tick" x="${L+yr*bw+bw/2}" y="${H-B+20}" text-anchor="middle">${yr}</text>`).join("");
+function renderDispatch(d){
+  dispatchChart=ensureChart($("chart"),dispatchChart);
+  if(dispatchChart) dispatchChart.setOption(dispatchOption(d,chartTheme()),true);
+}
+function renderCashflow(cf){
   $("cf-legend").innerHTML=
     `<span><span class="sw" style="background:var(--neg)"></span>Year 0 capex ${eur(-cf.capex)}</span>`+
-    (cf.tenor>0&&cf.tenor<life?`<span><span class="sw" style="background:var(--accent)"></span>Years 1–${cf.tenor} ${eur(cf.equity_cf_tenor)}/yr</span><span><span class="sw" style="background:var(--accent)"></span>Years ${cf.tenor+1}–${life} ${eur(cf.annual_cf)}/yr</span>`:`<span><span class="sw" style="background:var(--accent)"></span>Annual cash flow ${eur(cf.annual_cf)}/yr</span>`);
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cash flow, million euro per year by project year">
-    ${grid}${bars}
-    <line x1="${L}" y1="${y(0)}" x2="${W-R}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1.5"/>
-    ${xticks}
-    <text class="axis-title" x="${(L+W-R)/2}" y="${H-6}" text-anchor="middle">Year</text>
-    <text class="axis-title" transform="rotate(-90 16 ${(T+H-B)/2})" x="16" y="${(T+H-B)/2}" text-anchor="middle">€m / year</text>
-  </svg>`;
+    (cf.tenor>0&&cf.tenor<cf.life?`<span><span class="sw" style="background:var(--accent)"></span>Years 1–${cf.tenor} ${eur(cf.equity_cf_tenor)}/yr</span><span><span class="sw" style="background:var(--accent)"></span>Years ${cf.tenor+1}–${cf.life} ${eur(cf.annual_cf)}/yr</span>`:`<span><span class="sw" style="background:var(--accent)"></span>Annual cash flow ${eur(cf.annual_cf)}/yr</span>`);
+  cashflowChartInst=ensureChart($("cashflow"),cashflowChartInst);
+  if(cashflowChartInst) cashflowChartInst.setOption(cashflowOption(cf,chartTheme()),true);
 }
+function renderCharts(r){ renderDispatch(r.dispatch_avg_day); renderCashflow(r.cashflow); }
+function resizeCharts(){
+  for(const ch of [dispatchChart,cashflowChartInst])
+    if(ch&&!ch.isDisposed()&&ch.getDom().clientWidth>0) ch.resize();
+}
+let chartResizeTimer;
+const chartRO=("ResizeObserver" in window)?new ResizeObserver(()=>{
+  clearTimeout(chartResizeTimer); chartResizeTimer=setTimeout(resizeCharts,100);
+}):null;
+if(chartRO){ chartRO.observe($("chart")); chartRO.observe($("cashflow")); }
+window.addEventListener("resize",()=>{ clearTimeout(chartResizeTimer);
+  chartResizeTimer=setTimeout(resizeCharts,100); });
+if(window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)")
+  .addEventListener("change",()=>{ if(lastResult) renderCharts(lastResult); });
 
 function render(r){
   lastResult=r;
@@ -323,8 +395,7 @@ function render(r){
     kpi("Export",fmt(a.export_twh,3)+" TWh")+
     kpi("Curtailment",fmt(a.curtailment_pct,1)+"%")+
     kpi("Equity IRR",fmt(f.equity_irr_pct,1)+"%");
-  $("chart").innerHTML=chart(r.dispatch_avg_day);
-  $("cashflow").innerHTML=cashflowChart(r.cashflow);
+  renderCharts(r);
   $("design").innerHTML=table([
     ["Solar PV",fmt(d.pv,1)+" MW"],["Wind",fmt(d.wind,1)+" MW"],
     ["Battery power",fmt(d.bess_mw,1)+" MW"],["Battery energy",fmt(d.bess_mwh,1)+" MWh"],
@@ -418,11 +489,6 @@ $("export").onclick=()=>{
   URL.revokeObjectURL(a.href);
 };
 
-let resizeTimer;
-window.addEventListener("resize",()=>{ clearTimeout(resizeTimer);
-  resizeTimer=setTimeout(()=>{ if(lastResult){
-    $("chart").innerHTML=chart(lastResult.dispatch_avg_day);
-    $("cashflow").innerHTML=cashflowChart(lastResult.cashflow); } },150); });
 renderParams();
 import("https://cdn.jsdelivr.net/npm/highs@1.16.1/build/highs.mjs")
   .then(m=>m.default())
