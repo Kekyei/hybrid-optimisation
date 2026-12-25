@@ -47,7 +47,7 @@
   .card h2{font-size:12px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
   .group{font-size:11px;font-weight:600;color:var(--accent);margin:10px 0 4px}
   .group:first-of-type{margin-top:0}
-  .param{display:grid;grid-template-columns:minmax(0,1fr) 68px 56px 16px;
+  .param{display:grid;grid-template-columns:minmax(0,1fr) 68px 64px 16px;
     align-items:center;column-gap:8px;padding:3px 0;border-bottom:1px solid var(--border)}
   .param:last-child{border-bottom:0}
   .param>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -239,7 +239,7 @@ $("addbtn").onclick=()=>{ const k=$("addparam").value; if(k){added.add(k);render
 function chart(d){
   const series=[["pv_use","Solar","var(--pv)"],["wind_use","Wind","var(--wind)"],
     ["gas","Gas","var(--gas)"],["discharge","Battery discharge","var(--bess)"]];
-  const W=640,H=220,P=28,n=24;
+  const W=1080,H=260,P=36,n=24;
   const totals=Array.from({length:n},(_,h)=>series.reduce((s,[k])=>s+Math.max(0,(d[k]||[])[h]||0),0));
   const max=Math.max(...totals,1);
   const x=h=>P+h*(W-2*P)/(n-1), y=v=>H-P-v*(H-2*P)/max;
@@ -258,7 +258,7 @@ function chart(d){
     <text x="${P}" y="14" font-size="11" fill="var(--muted)">peak ${fmt(max,0)} MW</text></svg>`;
 }
 function cashflowChart(cf){
-  const W=640,H=180,P=34,life=cf.life;
+  const W=1080,H=220,P=40,life=cf.life;
   const vals=[-cf.capex,...Array.from({length:life},(_,i)=>i<cf.tenor?cf.equity_cf_tenor:cf.annual_cf)];
   const max=Math.max(...vals,1),min=Math.min(...vals,0);
   const bw=(W-2*P)/(life+1), y=v=>P+(max-v)*(H-2*P)/(max-min||1);
