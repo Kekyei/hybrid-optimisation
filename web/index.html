@@ -100,6 +100,56 @@
     font-variant-numeric:tabular-nums;white-space:nowrap}
   .gloss dd{margin:3px 0 0;color:var(--muted);line-height:1.55;max-width:760px}
   .gloss-none{color:var(--muted)}
+  /* Algorithm tab */
+  .algo-wrap{max-width:1240px;margin:0 auto;display:grid;gap:16px;width:100%}
+  .algo-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+  .algo-head h2{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:0}
+  .algo-head p{margin:4px 0 0;color:var(--muted);font-size:13px}
+  .algo-controls{display:flex;gap:8px;align-items:center}
+  .algo-controls button{min-height:36px;min-width:36px}
+  .algo-flow{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:12px;padding:8px 4px 4px}
+  .algo-track{position:absolute;top:34px;left:10%;right:10%;height:2px;background:var(--border);border-radius:2px;z-index:0}
+  .algo-fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--accent);border-radius:2px;transition:width 1.2s cubic-bezier(.4,0,.2,1)}
+  .algo-packet{position:absolute;top:50%;left:0;width:12px;height:12px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 0 5px var(--accent-soft);
+    transform:translate(-50%,-50%);transition:left 1.2s cubic-bezier(.4,0,.2,1);
+    animation:algo-pulse 1.6s ease-in-out infinite}
+  @keyframes algo-pulse{0%,100%{box-shadow:0 0 0 4px var(--accent-soft)}50%{box-shadow:0 0 0 9px var(--accent-soft)}}
+  .algo-stage{position:relative;z-index:1;background:var(--surface);border:1px solid var(--border);
+    border-radius:12px;padding:16px;min-height:168px;opacity:.55;
+    transition:opacity .5s ease,border-color .5s ease,transform .5s ease,box-shadow .5s ease}
+  .algo-stage.active{opacity:1;border-color:var(--accent);transform:translateY(-4px);
+    box-shadow:0 12px 32px rgba(0,0,0,.10)}
+  .algo-stage.done{opacity:.85}
+  .algo-num{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    background:var(--surface2);border:1px solid var(--border);font-weight:700;font-size:14px;
+    font-variant-numeric:tabular-nums;margin-bottom:12px;transition:background .4s,color .4s}
+  .algo-stage.active .algo-num,.algo-stage.done .algo-num{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+  .algo-stage h3{font-size:15px;font-weight:700;margin:0 0 6px;letter-spacing:-.01em}
+  .algo-stage p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.55;font-variant-numeric:tabular-nums}
+  .algo-stage .big{font-size:20px;font-weight:700;color:var(--text);letter-spacing:-.01em}
+  .algo-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}
+  .algo-code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;line-height:1.7;
+    overflow-x:auto;padding:8px 0}
+  .algo-line{display:grid;grid-template-columns:32px 1fr;gap:12px;padding:2px 12px;border-radius:6px;
+    white-space:pre;color:var(--muted);transition:background .4s,color .4s}
+  .algo-line .ln{text-align:right;opacity:.5;font-variant-numeric:tabular-nums;user-select:none}
+  .algo-line.active{background:var(--accent-soft);color:var(--text);font-weight:600}
+  .algo-line .kw{color:var(--accent);font-weight:600}
+  .algo-work{display:grid;gap:0;font-variant-numeric:tabular-nums}
+  .algo-row{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
+  .algo-row:last-child{border-bottom:0}
+  .algo-row span:first-child{color:var(--muted)}
+  .algo-row.total{font-weight:700;font-size:15px}
+  .algo-fade{animation:algo-fade .7s ease both}
+  @keyframes algo-fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  @media (max-width:1000px){.algo-flow{grid-template-columns:1fr}.algo-track{display:none}
+    .algo-stage{min-height:0}.algo-grid{grid-template-columns:1fr}}
+  @media (prefers-reduced-motion: reduce){
+    .algo-packet{animation:none}
+    .algo-fill,.algo-packet,.algo-stage,.algo-line,.algo-num{transition:none}
+    .algo-fade{animation:none}
+  }
 </style>
 </head>
 <body>
@@ -111,6 +161,7 @@
     <button role="tab" aria-selected="false" data-tab="results">Results</button>
     <button role="tab" aria-selected="false" data-tab="compare">Compare</button>
     <button role="tab" aria-selected="false" data-tab="help">Help</button>
+    <button role="tab" aria-selected="false" data-tab="algorithm">Algorithm</button>
   </nav>
 </header>
 
@@ -267,6 +318,27 @@
   </div>
 </div></section>
 
+<section id="tab-algorithm" hidden><div class="wide">
+  <div class="algo-wrap">
+    <div class="algo-head">
+      <div><h2 id="algo-title">Algorithm</h2><p id="algo-subtitle"></p></div>
+      <div class="algo-controls" role="group" aria-label="Animation controls">
+        <button class="action ghost" id="algo-prev" title="Previous step" aria-label="Previous step">‹</button>
+        <button class="action" id="algo-play" title="Play or pause">Pause</button>
+        <button class="action ghost" id="algo-next" title="Next step" aria-label="Next step">›</button>
+        <button class="action ghost" id="algo-restart" title="Restart">Restart</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="algo-flow" id="algo-flow" aria-live="polite"></div>
+    </div>
+    <div class="algo-grid">
+      <div class="card"><h2>Pseudocode</h2><div class="algo-code" id="algo-code"></div></div>
+      <div class="card"><h2>Worked calculation</h2><div class="algo-work" id="algo-work"></div></div>
+    </div>
+  </div>
+</div></section>
+
 <div class="status"><span id="status">Loading solver…</span><span id="runtime"></span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
@@ -293,8 +365,10 @@ fill("scenario",SCENARIO_OPTS); fill("algorithm",ALGO_OPTS);
 
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
-  ["home","inputs","results","compare","help"].forEach(t=>$("tab-"+t).hidden=t!==b.dataset.tab);
+  ["home","inputs","results","compare","help","algorithm"].forEach(t=>$("tab-"+t).hidden=t!==b.dataset.tab);
   if(b.dataset.tab==="home") requestAnimationFrame(resizeCharts);
+  if(b.dataset.tab==="algorithm"){ renderAlgorithm(); algoSetStage(0); algoPlay(); }
+  else algoPause();
 });
 
 const fmt=(v,d=1)=>v==null||Number.isNaN(v)?"—":Number(v).toLocaleString("en-GB",
@@ -325,7 +399,7 @@ function renderParams(){
     $("params").innerHTML=html;
   }
   document.querySelectorAll("[data-param]").forEach(inp=>inp.onchange=()=>{
-    const v=parseFloat(inp.value); if(!Number.isNaN(v)) values[inp.dataset.param]=v; });
+    const v=parseFloat(inp.value); if(!Number.isNaN(v)){ values[inp.dataset.param]=v; renderAlgorithm(); } });
   document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{
     added.delete(b.dataset.rm); values[b.dataset.rm]=DEFAULTS[b.dataset.rm]; renderParams(); });
   const addable=addableParameters(m,c,[...added]);
@@ -537,6 +611,7 @@ function render(r){
         al=ALGO_OPTS.find(x=>x[0]===$("algorithm").value)[1];
   $("status").textContent=`${ml} · ${cl} · ${sl} · ${al}`;
   $("runtime").textContent=`solved in ${fmt(r.runtime_s,2)}s · ${r.solver}`;
+  renderAlgorithm();
 }
 
 function currentInputs(){
@@ -595,6 +670,161 @@ $("export").onclick=()=>{
   a.href=URL.createObjectURL(blob); a.download="hybrid-optimisation-result.json"; a.click();
   URL.revokeObjectURL(a.href);
 };
+
+// --- Algorithm tab: animated visual walkthrough ---
+let algoStage=0, algoTimer=null, algoPlaying=false;
+const algoReduced=window.matchMedia&&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function algoPseudocode(algo,v,sc,r){
+  const d=r?r.design_mw:{pv:0,wind:0,bess_mw:0,bess_mwh:0,gas:0,electrolyser:0};
+  const head=[
+    [0,`capex_pv = ${fmt(v.capex_pv_m*sc.capex,2)} €m/MW · wind = ${fmt(v.capex_wind_m*sc.capex,2)}`],
+    [0,`ancillary = ${fmt(v.ancillary_price*sc.ancillary,1)} €/MW/h · RTE = ${fmt(v.bess_rte,0)}%`],
+    [1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
+    [1,`decide dispatch[h] for h in 288 representative hours`],
+  ];
+  const rules=[
+    [2,`solar[h] + wind[h] + discharge[h] ≤ grid_cap + charge[h] + elec[h]`],
+    [2,`soc[h+1] = soc[h] + charge×${fmt(v.bess_rte/100,2)} − discharge/${fmt(v.bess_rte/100,2)}`],
+  ];
+  const tail=[
+    [3,`capex = pv×${fmt(v.capex_pv_m*sc.capex,2)} + wind×${fmt(v.capex_wind_m*sc.capex,2)} + bess terms`],
+    [3,`NPV = −capex + Σ cashflow[t] / (1+${fmt(v.wacc/100,2)})^t,  t=1..${fmt(v.life,0)}`],
+    [4,`answer: PV ${fmt(d.pv,0)} · Wind ${fmt(d.wind,0)} · BESS ${fmt(d.bess_mw,0)} MW`],
+    [4,`NPV = ${r?eur(r.finance_eur_m.project_npv):"—"} · IRR = ${r?fmt(r.finance_eur_m.project_irr_pct,1):"—"}%`],
+  ];
+  const mid={
+    milp:[[2,`gas_on[h] ∈ {0,1}  ← integer commitment`],
+          [3,`maximise NPV  →  HiGHS branch-and-cut, proven optimal`]],
+    milp_pwl:[[2,`gas fuel cost = 3 convex segments (cost rises with output)`],
+          [3,`maximise NPV  →  HiGHS branch-and-cut, proven optimal`]],
+    lp_relaxation:[[2,`gas_on[h] ∈ [0,1]  ← fractional, no integers`],
+          [3,`maximise NPV  →  LP optimum = optimistic bound`]],
+    metaheuristic_ga:[[2,`population = 28 random designs, score each by NPV`],
+          [3,`select best → crossover → mutate → repeat 20 generations`]],
+    minlp:[[2,`efficiency curves bend: gas/electrolyser part-load physics`],
+          [3,`differential evolution search, integer modules, best NPV wins`]],
+    greedy:[[2,`fixed report design — no sizing search`],
+          [3,`each hour: renewables first, battery by price rule, export rest`]],
+  };
+  return [...head,...rules,...(mid[algo]||mid.milp),...tail];
+}
+
+function renderAlgorithm(){
+  const flow=$("algo-flow"); if(!flow) return;
+  const algo=$("algorithm").value, sc=SCENARIOS[$("scenario").value];
+  const algoLabel=ALGO_OPTS.find(x=>x[0]===algo)[1];
+  const modelLabel=MODEL_OPTS.find(x=>x[0]===$("model").value)[1];
+  const clusterLabel=CLUSTER_OPTS.find(x=>x[0]===$("cluster").value)[1];
+  const scenLabel=SCENARIO_OPTS.find(x=>x[0]===$("scenario").value)[1];
+  $("algo-title").textContent=algoLabel;
+  $("algo-subtitle").textContent=
+    `${modelLabel} · ${clusterLabel} · ${scenLabel} — prices and rules in, richest legal design out.`;
+  const r=lastResult, d=r?r.design_mw:null, f=r?r.finance_eur_m:null;
+  const mult=[["Capex",sc.capex],["Price",sc.price],["Resource",sc.resource],
+    ["Ancillary",sc.ancillary]].filter(([,x])=>x!==1)
+    .map(([k,x])=>`${k} ×${x}`).join(" · ")||"all ×1.0";
+  const stages=[
+    ["Inputs",`PV ${fmt(values.capex_pv_m*sc.capex,2)} · Wind ${fmt(values.capex_wind_m*sc.capex,2)} €m/MW<br>`+
+      `Ancillary ${fmt(values.ancillary_price*sc.ancillary,1)} €/MW/h · RTE ${fmt(values.bess_rte,0)}%<br>Scenario: ${mult}`],
+    ["Decisions",`How many MW of each?<br>PV · Wind · Battery<br>Gas · Electrolyser<br>+ dispatch, 288 hours`],
+    ["Rules",`Never exceed the grid cap.<br>Battery tank never overflows<br>or empties below zero.`],
+    ["Objective",`<span class="big">Maximise NPV</span><br>−capex + Σ cashflow/(1+${fmt(values.wacc/100,2)})^t<br>t = 1…${fmt(values.life,0)} years`],
+    ["Answer",d?`PV ${fmt(d.pv,0)} · Wind ${fmt(d.wind,0)} · BESS ${fmt(d.bess_mw,0)} MW<br>`+
+      `<span class="big" id="algo-npv">${eur(f.project_npv)}</span><br>IRR ${fmt(f.project_irr_pct,1)}% · LCOE €${fmt(f.lcoe_eur_mwh,1)}/MWh`
+      :`Press Run.`],
+  ];
+  flow.innerHTML=`<div class="algo-track" aria-hidden="true"><div class="algo-fill" id="algo-fill"></div>`+
+    `<div class="algo-packet" id="algo-packet"></div></div>`+
+    stages.map(([t,body],i)=>
+      `<article class="algo-stage" data-stage="${i}" tabindex="0" role="button" `+
+      `aria-label="Step ${i+1}: ${t}"><div class="algo-num">${i+1}</div>`+
+      `<h3>${t}</h3><p>${body}</p></article>`).join("");
+  flow.querySelectorAll(".algo-stage").forEach(el=>{
+    const go=()=>{ algoPause(); algoSetStage(+el.dataset.stage); };
+    el.addEventListener("click",go);
+    el.addEventListener("keydown",e=>{
+      if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); }});
+  });
+  const lines=algoPseudocode(algo,values,sc,r);
+  $("algo-code").innerHTML=lines.map(([stage,text],i)=>
+    `<div class="algo-line" data-stage="${stage}"><span class="ln">${i+1}</span>`+
+    `<span>${esc(text).replace(/^(decide|maximise|answer|population|select|each hour|fixed|efficiency|differential|gas_on|gas fuel)/,
+      '<span class="kw">$1</span>')}</span></div>`).join("");
+  // Worked calculation
+  if(r){
+    const cx=(mw,rate)=>mw*rate*sc.capex;
+    const parts=[
+      [`Solar ${fmt(d.pv,1)} MW × ${fmt(values.capex_pv_m*sc.capex,2)}`,cx(d.pv,values.capex_pv_m)],
+      [`Wind ${fmt(d.wind,1)} MW × ${fmt(values.capex_wind_m*sc.capex,2)}`,cx(d.wind,values.capex_wind_m)],
+      [`Battery ${fmt(d.bess_mw,1)} MW × ${fmt(values.capex_bess_mw_m*sc.capex,2)} + ${fmt(d.bess_mwh,1)} MWh × ${fmt(values.capex_bess_mwh_m*sc.capex,2)}`,
+        cx(d.bess_mw,values.capex_bess_mw_m)+cx(d.bess_mwh,values.capex_bess_mwh_m)],
+      [`Gas ${fmt(d.gas,1)} MW × ${fmt(values.capex_gas_m*sc.capex,2)}`,cx(d.gas,values.capex_gas_m)],
+      [`Electrolyser ${fmt(d.electrolyser,1)} MW × ${fmt(values.capex_electrolyser_m*sc.capex,2)}`,
+        cx(d.electrolyser,values.capex_electrolyser_m)],
+    ].filter(([,x])=>Math.abs(x)>0.05);
+    const cf=r.cashflow?r.cashflow.annual_cf:f.ebitda;
+    const disc=y=>cf/Math.pow(1+values.wacc/100,y);
+    const yrs=[1,10,Math.min(25,values.life)].filter((y,i,a)=>a.indexOf(y)===i);
+    $("algo-work").innerHTML=
+      parts.map(([k,x])=>`<div class="algo-row"><span>${k}</span><span>${eur(x)}</span></div>`).join("")+
+      `<div class="algo-row total"><span>Capex</span><span>${eur(f.capex)}</span></div>`+
+      `<div class="algo-row"><span>Revenue /yr</span><span>${eur(f.revenue)}</span></div>`+
+      `<div class="algo-row"><span>EBITDA /yr</span><span>${eur(f.ebitda)}</span></div>`+
+      yrs.map(y=>`<div class="algo-row"><span>Year ${y} cash ${eur(cf)} ÷ (1+${fmt(values.wacc/100,2)})^${y}</span>`+
+        `<span>${eur(disc(y))} today</span></div>`).join("")+
+      `<div class="algo-row total"><span>NPV</span><span class="${f.project_npv<0?"neg":""}">${eur(f.project_npv)}</span></div>`;
+  }else{
+    $("algo-work").innerHTML=`<p class="empty">Press Run — the arithmetic appears here.</p>`;
+  }
+  algoSetStage(algoStage);
+}
+
+function algoSetStage(i){
+  algoStage=Math.max(0,Math.min(4,i));
+  document.querySelectorAll(".algo-stage").forEach((el,j)=>{
+    el.classList.toggle("active",j===algoStage);
+    el.classList.toggle("done",j<algoStage);
+    el.querySelector(".algo-num").textContent=j<algoStage?"✓":String(j+1);
+  });
+  document.querySelectorAll(".algo-line").forEach(el=>
+    el.classList.toggle("active",+el.dataset.stage===algoStage));
+  const pct=algoStage/4*100;
+  const fill=$("algo-fill"), packet=$("algo-packet");
+  if(fill) fill.style.width=pct+"%";
+  if(packet) packet.style.left=pct+"%";
+  if(algoStage===4&&lastResult&&!algoReduced){
+    const el=$("algo-npv"), target=lastResult.finance_eur_m.project_npv;
+    if(el){ const t0=performance.now();
+      const tick=t=>{ const p=Math.min(1,(t-t0)/800);
+        el.textContent=eur(target*(1-Math.pow(1-p,3)));
+        if(p<1&&algoStage===4) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); }
+  }
+}
+function algoPlay(){
+  if(algoReduced||algoPlaying) return;
+  algoPlaying=true; $("algo-play").textContent="Pause";
+  algoTimer=setInterval(()=>{
+    if(algoStage>=4){ algoPause(); return; }
+    algoSetStage(algoStage+1);
+  },1600);
+}
+function algoPause(){
+  algoPlaying=false; clearInterval(algoTimer); algoTimer=null;
+  const b=$("algo-play"); if(b) b.textContent="Play";
+}
+$("algo-play").onclick=()=>{
+  if(algoPlaying) algoPause();
+  else{ if(algoStage>=4) algoSetStage(0); algoPlay(); }
+};
+$("algo-prev").onclick=()=>{ algoPause(); algoSetStage(algoStage-1); };
+$("algo-next").onclick=()=>{ algoPause(); algoSetStage(algoStage+1); };
+$("algo-restart").onclick=()=>{ algoSetStage(0); algoPause(); algoPlay(); };
+if(algoReduced) $("algo-play").textContent="Play";
+
 
 // Glossary live search
 (function(){
