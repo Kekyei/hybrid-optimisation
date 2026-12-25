@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hybrid-optimisation"
+version = "0.1.0"
+description = "Hybrid renewable energy techno-economic optimisation: sizing, dispatch, investment, battery stacking, PPA valuation, EMS performance"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy"]
+
+[project.scripts]
+hybrid-optimisation = "hybrid_optimisation.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
