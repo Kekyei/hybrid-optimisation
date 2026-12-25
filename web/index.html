@@ -107,48 +107,62 @@
   .algo-head p{margin:4px 0 0;color:var(--muted);font-size:13px}
   .algo-controls{display:flex;gap:8px;align-items:center}
   .algo-controls button{min-height:36px;min-width:36px}
-  .algo-flow{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:12px;padding:8px 4px 4px}
-  .algo-track{position:absolute;top:34px;left:10%;right:10%;height:2px;background:var(--border);border-radius:2px;z-index:0}
-  .algo-fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--accent);border-radius:2px;transition:width 1.2s cubic-bezier(.4,0,.2,1)}
-  .algo-packet{position:absolute;top:50%;left:0;width:12px;height:12px;border-radius:50%;
-    background:var(--accent);box-shadow:0 0 0 5px var(--accent-soft);
-    transform:translate(-50%,-50%);transition:left 1.2s cubic-bezier(.4,0,.2,1);
+  /* Segmented connectors: line exists only in the 28px gaps between cards */
+  .algo-flow{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:28px;
+    padding:8px 4px 4px;align-items:stretch}
+  .algo-packet{position:absolute;top:42px;left:0;width:12px;height:12px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 0 5px var(--accent-soft);opacity:0;z-index:2;
+    transform:translate(-50%,-50%);pointer-events:none;
+    transition:left .9s cubic-bezier(.4,0,.2,1),opacity .3s ease;
     animation:algo-pulse 1.6s ease-in-out infinite}
   @keyframes algo-pulse{0%,100%{box-shadow:0 0 0 4px var(--accent-soft)}50%{box-shadow:0 0 0 9px var(--accent-soft)}}
-  .algo-stage{position:relative;z-index:1;background:var(--surface);border:1px solid var(--border);
-    border-radius:12px;padding:16px;min-height:168px;opacity:.55;
-    transition:opacity .5s ease,border-color .5s ease,transform .5s ease,box-shadow .5s ease}
-  .algo-stage.active{opacity:1;border-color:var(--accent);transform:translateY(-4px);
+  .algo-stage{position:relative;background:var(--surface);border:1px solid var(--border);
+    border-radius:12px;padding:16px;min-height:204px;opacity:.62;cursor:pointer;
+    display:grid;grid-template-rows:36px 24px 34px 1fr;row-gap:6px;align-content:start;
+    transition:opacity .3s ease,border-color .3s ease,background .3s ease,box-shadow .3s ease}
+  .algo-stage::after{content:"";position:absolute;top:33px;right:-28px;width:28px;height:2px;
+    background:var(--border);border-radius:2px;transition:background .3s ease}
+  .algo-stage:last-child::after{display:none}
+  .algo-stage.done::after{background:var(--accent)}
+  .algo-stage.active{opacity:1;border-color:var(--accent);
     box-shadow:0 12px 32px rgba(0,0,0,.10)}
-  .algo-stage.done{opacity:.85}
+  .algo-stage.done{opacity:.88}
   .algo-num{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-    background:var(--surface2);border:1px solid var(--border);font-weight:700;font-size:14px;
-    font-variant-numeric:tabular-nums;margin-bottom:12px;transition:background .4s,color .4s}
-  .algo-stage.active .algo-num,.algo-stage.done .algo-num{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-  .algo-stage h3{font-size:15px;font-weight:700;margin:0 0 6px;letter-spacing:-.01em}
-  .algo-stage p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.55;font-variant-numeric:tabular-nums}
-  .algo-stage .big{font-size:20px;font-weight:700;color:var(--text);letter-spacing:-.01em}
+    background:var(--surface2);border:1px solid var(--border);color:var(--muted);
+    font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;
+    transition:background .3s ease,color .3s ease,border-color .3s ease}
+  .algo-stage.active .algo-num,.algo-stage.done .algo-num{background:var(--accent);
+    color:var(--on-accent);border-color:var(--accent)}
+  .algo-stage h3{font-size:15px;font-weight:700;margin:0;letter-spacing:-.01em;line-height:24px}
+  .algo-big{font-size:20px;font-weight:700;color:var(--text);letter-spacing:-.01em;
+    line-height:34px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .algo-big.placeholder{color:var(--muted)}
+  .algo-detail{margin:0;color:var(--muted);font-size:12.5px;line-height:1.55;
+    font-variant-numeric:tabular-nums}
   .algo-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}
   .algo-code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;line-height:1.7;
-    overflow-x:auto;padding:8px 0}
-  .algo-line{display:grid;grid-template-columns:32px 1fr;gap:12px;padding:2px 12px;border-radius:6px;
-    white-space:pre;color:var(--muted);transition:background .4s,color .4s}
-  .algo-line .ln{text-align:right;opacity:.5;font-variant-numeric:tabular-nums;user-select:none}
-  .algo-line.active{background:var(--accent-soft);color:var(--text);font-weight:600}
+    overflow-x:auto;padding:8px 4px}
+  .algo-line{display:grid;grid-template-columns:32px minmax(0,auto);gap:12px;
+    justify-content:start;padding:1px 0;color:var(--muted);
+    transition:color .3s ease}
+  .algo-line .ln{text-align:right;opacity:.5;font-variant-numeric:tabular-nums;user-select:none;
+    padding:1px 0}
+  .algo-line .code{white-space:pre;padding:1px 10px;border-radius:6px;
+    transition:background .3s ease}
+  .algo-line.active{color:var(--text);font-weight:600}
+  .algo-line.active .code{background:var(--accent-soft)}
   .algo-line .kw{color:var(--accent);font-weight:600}
   .algo-work{display:grid;gap:0;font-variant-numeric:tabular-nums}
   .algo-row{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
   .algo-row:last-child{border-bottom:0}
   .algo-row span:first-child{color:var(--muted)}
   .algo-row.total{font-weight:700;font-size:15px}
-  .algo-fade{animation:algo-fade .7s ease both}
-  @keyframes algo-fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-  @media (max-width:1000px){.algo-flow{grid-template-columns:1fr}.algo-track{display:none}
-    .algo-stage{min-height:0}.algo-grid{grid-template-columns:1fr}}
+  @media (max-width:1000px){.algo-flow{grid-template-columns:1fr;gap:12px}
+    .algo-stage{min-height:0}.algo-stage::after{display:none}
+    .algo-packet{display:none}.algo-grid{grid-template-columns:1fr}}
   @media (prefers-reduced-motion: reduce){
     .algo-packet{animation:none}
-    .algo-fill,.algo-packet,.algo-stage,.algo-line,.algo-num{transition:none}
-    .algo-fade{animation:none}
+    .algo-packet,.algo-stage,.algo-stage::after,.algo-line,.algo-line .code,.algo-num{transition:none}
   }
 </style>
 </head>
@@ -364,6 +378,7 @@ fill("model",MODEL_OPTS); fill("cluster",CLUSTER_OPTS);
 fill("scenario",SCENARIO_OPTS); fill("algorithm",ALGO_OPTS);
 
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  if(b.dataset.tab==="algorithm"&&b.getAttribute("aria-selected")==="true") return;
   document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
   ["home","inputs","results","compare","help","algorithm"].forEach(t=>$("tab-"+t).hidden=t!==b.dataset.tab);
   if(b.dataset.tab==="home") requestAnimationFrame(resizeCharts);
@@ -631,11 +646,16 @@ async function run(){
   }catch(e){ $("status").textContent="Error: "+e.message; }
   $("run").disabled=false;
 }
-$("run").onclick=run;
-["model","cluster","scenario"].forEach(id=>$(id).addEventListener("change",()=>{
-  added.clear(); renderParams(); run(); }));
-["scenario","algorithm"].forEach(id=>$(id).addEventListener("change",()=>{
-  renderParams(); run(); }));
+$("run").onclick=()=>{
+  if(algoTabVisible()) algoResetOnRender=true;
+  run();
+};
+["model","cluster","scenario","algorithm"].forEach(id=>$(id).addEventListener("change",()=>{
+  if(id!=="algorithm") added.clear();
+  renderParams();
+  if(algoTabVisible()) algoResetOnRender=true;
+  run();
+}));
 
 function compareTable(rows){
   return "<table><tr><th></th><th>NPV</th><th>IRR</th><th>LCOE</th><th>Wind MW</th>"+
@@ -673,43 +693,65 @@ $("export").onclick=()=>{
 
 // --- Algorithm tab: animated visual walkthrough ---
 let algoStage=0, algoTimer=null, algoPlaying=false;
+let algoCountToken=0, algoResetOnRender=false;
+const ALGO_STAGE_MS=2400;
 const algoReduced=window.matchMedia&&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const algoTabVisible=()=>!$("tab-algorithm").hidden;
 
 function algoPseudocode(algo,v,sc,r){
   const d=r?r.design_mw:{pv:0,wind:0,bess_mw:0,bess_mwh:0,gas:0,electrolyser:0};
-  const head=[
+  const inputs=[
     [0,`capex_pv = ${fmt(v.capex_pv_m*sc.capex,2)} €m/MW · wind = ${fmt(v.capex_wind_m*sc.capex,2)}`],
-    [0,`ancillary = ${fmt(v.ancillary_price*sc.ancillary,1)} €/MW/h · RTE = ${fmt(v.bess_rte,0)}%`],
-    [1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
-    [1,`decide dispatch[h] for h in 288 representative hours`],
+    [0,`ancillary = ${fmt(v.ancillary_price*sc.ancillary,1)} €/MW/h · RTE = ${fmt(v.bess_rte,0)}% · WACC = ${fmt(v.wacc,0)}%`],
   ];
+  const decisions={
+    milp:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
+          [1,`decide dispatch[h] for h in 288 representative hours`]],
+    milp_pwl:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
+          [1,`decide dispatch[h] for h in 288 representative hours`]],
+    lp_relaxation:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
+          [1,`decide dispatch[h] for h in 288 representative hours`]],
+    metaheuristic_ga:[[1,`population = 28 random designs (pv, wind, bess, gas, elec MW)`],
+          [1,`each design is dispatched hour by hour by rule`]],
+    minlp:[[1,`decide pv_mw, wind_mw, bess_mw, gas/elec in integer modules`],
+          [1,`decide dispatch[h] for h in 288 representative hours`]],
+    greedy:[[1,`fixed report design — capacities are given, not decided`],
+          [1,`decide dispatch[h] for h in 288 representative hours`]],
+  };
   const rules=[
     [2,`solar[h] + wind[h] + discharge[h] ≤ grid_cap + charge[h] + elec[h]`],
     [2,`soc[h+1] = soc[h] + charge×${fmt(v.bess_rte/100,2)} − discharge/${fmt(v.bess_rte/100,2)}`],
   ];
-  const tail=[
+  const algoRules={
+    milp:[[2,`gas_on[h] ∈ {0,1}  ← integer commitment`]],
+    milp_pwl:[[2,`gas fuel cost = 3 convex segments (cost rises with output)`]],
+    lp_relaxation:[[2,`gas_on[h] ∈ [0,1]  ← fractional, no integers`]],
+    metaheuristic_ga:[[2,`designs outside capacity bounds are rejected`]],
+    minlp:[[2,`efficiency curves bend: gas/electrolyser part-load physics`]],
+    greedy:[[2,`each hour: renewables first, battery by price rule, export rest`]],
+  };
+  const objective=[
     [3,`capex = pv×${fmt(v.capex_pv_m*sc.capex,2)} + wind×${fmt(v.capex_wind_m*sc.capex,2)} + bess terms`],
     [3,`NPV = −capex + Σ cashflow[t] / (1+${fmt(v.wacc/100,2)})^t,  t=1..${fmt(v.life,0)}`],
-    [4,`answer: PV ${fmt(d.pv,0)} · Wind ${fmt(d.wind,0)} · BESS ${fmt(d.bess_mw,0)} MW`],
-    [4,`NPV = ${r?eur(r.finance_eur_m.project_npv):"—"} · IRR = ${r?fmt(r.finance_eur_m.project_irr_pct,1):"—"}%`],
   ];
-  const mid={
-    milp:[[2,`gas_on[h] ∈ {0,1}  ← integer commitment`],
-          [3,`maximise NPV  →  HiGHS branch-and-cut, proven optimal`]],
-    milp_pwl:[[2,`gas fuel cost = 3 convex segments (cost rises with output)`],
-          [3,`maximise NPV  →  HiGHS branch-and-cut, proven optimal`]],
-    lp_relaxation:[[2,`gas_on[h] ∈ [0,1]  ← fractional, no integers`],
-          [3,`maximise NPV  →  LP optimum = optimistic bound`]],
-    metaheuristic_ga:[[2,`population = 28 random designs, score each by NPV`],
+  const algoObjective={
+    milp:[[3,`maximise NPV  →  HiGHS branch-and-cut, proven optimal`]],
+    milp_pwl:[[3,`maximise NPV  →  HiGHS branch-and-cut, proven optimal`]],
+    lp_relaxation:[[3,`maximise NPV  →  LP optimum = optimistic bound`]],
+    metaheuristic_ga:[[3,`score each design by NPV (fitness)`],
           [3,`select best → crossover → mutate → repeat 20 generations`]],
-    minlp:[[2,`efficiency curves bend: gas/electrolyser part-load physics`],
-          [3,`differential evolution search, integer modules, best NPV wins`]],
-    greedy:[[2,`fixed report design — no sizing search`],
-          [3,`each hour: renewables first, battery by price rule, export rest`]],
+    minlp:[[3,`differential evolution search — best NPV wins, no proof`]],
+    greedy:[[3,`evaluate NPV of the fixed design — no search`]],
   };
-  return [...head,...rules,...(mid[algo]||mid.milp),...tail];
+  const answer=[
+    [4,`return PV ${fmt(d.pv,0)} · Wind ${fmt(d.wind,0)} · BESS ${fmt(d.bess_mw,0)} MW`],
+    [4,`return NPV = ${r?eur(r.finance_eur_m.project_npv):"—"} · IRR = ${r?fmt(r.finance_eur_m.project_irr_pct,1):"—"}%`],
+  ];
+  const k=decisions[algo]?algo:"milp";
+  return [...inputs,...decisions[k],...rules,...algoRules[k],
+    ...objective,...algoObjective[k],...answer];
 }
 
 function renderAlgorithm(){
@@ -726,22 +768,28 @@ function renderAlgorithm(){
   const mult=[["Capex",sc.capex],["Price",sc.price],["Resource",sc.resource],
     ["Ancillary",sc.ancillary]].filter(([,x])=>x!==1)
     .map(([k,x])=>`${k} ×${x}`).join(" · ")||"all ×1.0";
+  // [title, big value row, detail rows] — shared grid keeps rows aligned
   const stages=[
-    ["Inputs",`PV ${fmt(values.capex_pv_m*sc.capex,2)} · Wind ${fmt(values.capex_wind_m*sc.capex,2)} €m/MW<br>`+
+    ["Inputs","Prices in",
+      `PV ${fmt(values.capex_pv_m*sc.capex,2)} · Wind ${fmt(values.capex_wind_m*sc.capex,2)} €m/MW<br>`+
       `Ancillary ${fmt(values.ancillary_price*sc.ancillary,1)} €/MW/h · RTE ${fmt(values.bess_rte,0)}%<br>Scenario: ${mult}`],
-    ["Decisions",`How many MW of each?<br>PV · Wind · Battery<br>Gas · Electrolyser<br>+ dispatch, 288 hours`],
-    ["Rules",`Never exceed the grid cap.<br>Battery tank never overflows<br>or empties below zero.`],
-    ["Objective",`<span class="big">Maximise NPV</span><br>−capex + Σ cashflow/(1+${fmt(values.wacc/100,2)})^t<br>t = 1…${fmt(values.life,0)} years`],
-    ["Answer",d?`PV ${fmt(d.pv,0)} · Wind ${fmt(d.wind,0)} · BESS ${fmt(d.bess_mw,0)} MW<br>`+
-      `<span class="big" id="algo-npv">${eur(f.project_npv)}</span><br>IRR ${fmt(f.project_irr_pct,1)}% · LCOE €${fmt(f.lcoe_eur_mwh,1)}/MWh`
-      :`Press Run.`],
+    ["Decisions","MW = ?",
+      `How many MW of each?<br>PV · Wind · Battery<br>Gas · Electrolyser · 288 hrs`],
+    ["Rules","Legal only",
+      `Never exceed the grid cap.<br>Battery tank never overflows<br>or empties below zero.`],
+    ["Objective","Maximise NPV",
+      `−capex + Σ cashflow/(1+${fmt(values.wacc/100,2)})^t<br>t = 1…${fmt(values.life,0)} years`],
+    ["Answer",`<span id="algo-npv">—</span>`,
+      d?`PV ${fmt(d.pv,0)} · Wind ${fmt(d.wind,0)} · BESS ${fmt(d.bess_mw,0)} MW<br>`+
+        `IRR ${fmt(f.project_irr_pct,1)}% · LCOE €${fmt(f.lcoe_eur_mwh,1)}/MWh`
+        :`Press Run.`],
   ];
-  flow.innerHTML=`<div class="algo-track" aria-hidden="true"><div class="algo-fill" id="algo-fill"></div>`+
-    `<div class="algo-packet" id="algo-packet"></div></div>`+
-    stages.map(([t,body],i)=>
+  flow.innerHTML=`<div class="algo-packet" id="algo-packet" aria-hidden="true"></div>`+
+    stages.map(([t,big,body],i)=>
       `<article class="algo-stage" data-stage="${i}" tabindex="0" role="button" `+
       `aria-label="Step ${i+1}: ${t}"><div class="algo-num">${i+1}</div>`+
-      `<h3>${t}</h3><p>${body}</p></article>`).join("");
+      `<h3>${t}</h3><div class="algo-big${i===4?" placeholder":""}">${big}</div>`+
+      `<p class="algo-detail">${body}</p></article>`).join("");
   flow.querySelectorAll(".algo-stage").forEach(el=>{
     const go=()=>{ algoPause(); algoSetStage(+el.dataset.stage); };
     el.addEventListener("click",go);
@@ -751,7 +799,7 @@ function renderAlgorithm(){
   const lines=algoPseudocode(algo,values,sc,r);
   $("algo-code").innerHTML=lines.map(([stage,text],i)=>
     `<div class="algo-line" data-stage="${stage}"><span class="ln">${i+1}</span>`+
-    `<span>${esc(text).replace(/^(decide|maximise|answer|population|select|each hour|fixed|efficiency|differential|gas_on|gas fuel)/,
+    `<span class="code">${esc(text).replace(/^(decide|maximise|return|population|select|score|evaluate|each hour|fixed|efficiency|differential|gas_on|gas fuel|designs)/,
       '<span class="kw">$1</span>')}</span></div>`).join("");
   // Worked calculation
   if(r){
@@ -779,51 +827,98 @@ function renderAlgorithm(){
   }else{
     $("algo-work").innerHTML=`<p class="empty">Press Run — the arithmetic appears here.</p>`;
   }
-  algoSetStage(algoStage);
+  if(algoResetOnRender){
+    algoResetOnRender=false;
+    algoPause(); algoSetStage(0);
+    if(algoTabVisible()) algoPlay();
+  }else{
+    algoSetStage(algoStage);
+  }
 }
 
 function algoSetStage(i){
+  const prev=algoStage;
   algoStage=Math.max(0,Math.min(4,i));
   document.querySelectorAll(".algo-stage").forEach((el,j)=>{
     el.classList.toggle("active",j===algoStage);
     el.classList.toggle("done",j<algoStage);
+    // Badge: completed ✓, active and upcoming show their number
     el.querySelector(".algo-num").textContent=j<algoStage?"✓":String(j+1);
   });
   document.querySelectorAll(".algo-line").forEach(el=>
     el.classList.toggle("active",+el.dataset.stage===algoStage));
-  const pct=algoStage/4*100;
-  const fill=$("algo-fill"), packet=$("algo-packet");
-  if(fill) fill.style.width=pct+"%";
-  if(packet) packet.style.left=pct+"%";
-  if(algoStage===4&&lastResult&&!algoReduced){
-    const el=$("algo-npv"), target=lastResult.finance_eur_m.project_npv;
-    if(el){ const t0=performance.now();
-      const tick=t=>{ const p=Math.min(1,(t-t0)/800);
-        el.textContent=eur(target*(1-Math.pow(1-p,3)));
-        if(p<1&&algoStage===4) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick); }
+  // Packet dot lives only in the gap before the active card, stops at its edge
+  const packet=$("algo-packet");
+  const cards=document.querySelectorAll(".algo-stage");
+  if(packet&&cards.length){
+    if(algoStage===0){ packet.style.opacity="0"; }
+    else{
+      packet.style.opacity="1";
+      packet.style.left=(cards[algoStage].offsetLeft-14)+"px";
+    }
   }
+  // NPV count-up: only on entering Answer, never during earlier stages
+  const el=$("algo-npv");
+  if(el){
+    const big=el.closest(".algo-big");
+    if(algoStage<4){
+      algoCountToken++;                 // cancel any running count
+      el.textContent="—";
+      if(big) big.classList.add("placeholder");
+    }else if(lastResult){
+      const target=lastResult.finance_eur_m.project_npv;
+      if(big) big.classList.remove("placeholder");
+      if(algoReduced||prev===4){
+        algoCountToken++;
+        el.textContent=eur(target);     // already on Answer: show final, no recount
+      }else{
+        const token=++algoCountToken, t0=performance.now();
+        const tick=t=>{
+          if(token!==algoCountToken||algoStage!==4) return;
+          const p=Math.min(1,(t-t0)/1100);
+          el.textContent=eur(target*(1-Math.pow(1-p,3)));  // monotonic ease-out
+          if(p<1) requestAnimationFrame(tick);
+          else el.textContent=eur(target);
+        };
+        el.textContent=eur(0);
+        requestAnimationFrame(tick);
+      }
+    }
+  }
+}
+function algoSchedule(){
+  clearTimeout(algoTimer);
+  algoTimer=setTimeout(()=>{
+    if(!algoPlaying) return;
+    if(algoStage>=4){ algoPause(); return; }
+    algoSetStage(algoStage+1);
+    if(algoStage>=4){ algoPause(); return; }
+    algoSchedule();
+  },ALGO_STAGE_MS);
 }
 function algoPlay(){
   if(algoReduced||algoPlaying) return;
+  if(algoStage>=4) algoSetStage(0);
   algoPlaying=true; $("algo-play").textContent="Pause";
-  algoTimer=setInterval(()=>{
-    if(algoStage>=4){ algoPause(); return; }
-    algoSetStage(algoStage+1);
-  },1600);
+  algoSchedule();
 }
 function algoPause(){
-  algoPlaying=false; clearInterval(algoTimer); algoTimer=null;
+  algoPlaying=false; clearTimeout(algoTimer); algoTimer=null;
   const b=$("algo-play"); if(b) b.textContent="Play";
 }
 $("algo-play").onclick=()=>{
-  if(algoPlaying) algoPause();
-  else{ if(algoStage>=4) algoSetStage(0); algoPlay(); }
+  if(algoPlaying) algoPause(); else algoPlay();
 };
+// Manual stepping always pauses autoplay first, then exactly one stage
 $("algo-prev").onclick=()=>{ algoPause(); algoSetStage(algoStage-1); };
 $("algo-next").onclick=()=>{ algoPause(); algoSetStage(algoStage+1); };
-$("algo-restart").onclick=()=>{ algoSetStage(0); algoPause(); algoPlay(); };
+$("algo-restart").onclick=()=>{ algoPause(); algoSetStage(0); algoPlay(); };
 if(algoReduced) $("algo-play").textContent="Play";
+window.addEventListener("resize",()=>{
+  if(!algoTabVisible()||algoStage===0) return;
+  const packet=$("algo-packet"), cards=document.querySelectorAll(".algo-stage");
+  if(packet&&cards[algoStage]) packet.style.left=(cards[algoStage].offsetLeft-14)+"px";
+});
 
 
 // Glossary live search
