@@ -574,7 +574,7 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
   const fin=finance(p,capex,revenue,fuelCarbon,useful);
   const out={
     model, model_label:MODELS[model], cluster:cl.name, scenario:sc.name,
-    solver:`${algorithm} (HiGHS), 288 representative hours weighted to 8,760; screening model, not OptimHYSe`,
+    solver:`${algorithm} (HiGHS), 288 representative hours weighted to 8,760`,
     design_mw:Object.fromEntries(CAP.map(k=>[k,round(caps[k],1)])),
     annual:annualBlock(potential,usedRen,exportMwh,served,annual(ctx.demand),
       elecMwh,elecMwh*20/1e6,annual(series.gas),annual(series.discharge),
