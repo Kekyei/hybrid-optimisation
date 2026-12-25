@@ -59,6 +59,7 @@
   .param .u{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .param .rm{border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px;padding:0;width:28px;height:28px;border-radius:6px}
   .empty{color:var(--muted);font-size:13px}
+  .scnote{font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:6px 8px;margin-bottom:8px}
   .addrow{display:flex;gap:8px;margin-top:auto;padding-top:12px}
   .addrow select{flex:1;min-width:0}
   .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
@@ -213,9 +214,14 @@ function renderParams(){
   const m=$("model").value,c=$("cluster").value;
   const rel=relevantParameters(m,c);
   const shown=[...rel,...[...added].filter(k=>!rel.includes(k))];
-  if(!shown.length) $("params").innerHTML="<p class='empty'>No parameters for this selection.</p>";
+  const sc=SCENARIOS[$("scenario").value];
+  const mult=[["Capex",sc.capex],["Price",sc.price],["Resource",sc.resource],
+    ["Fuel/carbon",sc.fuel_carbon],["Ancillary",sc.ancillary]]
+    .filter(([,v])=>v!==1).map(([k,v])=>`${k} ×${v}`).join(" · ");
+  const scNote=mult?`<div class="scnote" title="Scenario multipliers applied on top of the parameter values below">Scenario: ${mult}</div>`:"";
+  if(!shown.length) $("params").innerHTML=scNote+"<p class='empty'>No parameters for this selection.</p>";
   else{
-    let html="",group=null;
+    let html=scNote,group=null;
     for(const k of shown){ const [label,unit,g]=PARAMETERS[k];
       if(g!==group){group=g;html+=`<div class="group">${g}</div>`;}
       const rm=added.has(k)?`<button class="rm" data-rm="${k}" title="Remove">×</button>`:"";
@@ -458,7 +464,7 @@ async function run(){
   $("run").disabled=false;
 }
 $("run").onclick=run;
-["model","cluster"].forEach(id=>$(id).addEventListener("change",()=>{
+["model","cluster","scenario"].forEach(id=>$(id).addEventListener("change",()=>{
   added.clear(); renderParams(); run(); }));
 ["scenario","algorithm"].forEach(id=>$(id).addEventListener("change",()=>{
   renderParams(); run(); }));
