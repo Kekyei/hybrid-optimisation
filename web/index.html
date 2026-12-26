@@ -84,18 +84,6 @@
   .status{padding:8px 16px;color:var(--muted);font-size:12px;background:var(--surface);
     border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .help-card{max-width:1080px}
-  /* Target tab */
-  .target-wrap{max-width:880px;margin:0 auto;display:grid;gap:12px;width:100%}
-  .target-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;
-    gap:12px;align-items:end}
-  @media (max-width:900px){.target-controls{grid-template-columns:1fr 1fr}}
-  .target-controls select{width:100%;min-width:0}
-  .target-controls input{width:100%;min-height:32px;font:inherit;text-align:right;
-    color:var(--text);font-variant-numeric:tabular-nums;background:var(--surface2);
-    border:1px solid var(--border);border-radius:6px;padding:6px 8px}
-  .target-answer{font-size:20px;font-weight:700;letter-spacing:-.01em;
-    font-variant-numeric:tabular-nums;margin:0 0 12px}
-  .target-answer .neg{color:var(--neg)}
   .help-card p{max-width:760px;line-height:1.55}
   #help-search{width:100%;max-width:420px;font:inherit;color:var(--text);
     background:var(--surface2);border:1px solid var(--border);border-radius:8px;
@@ -188,7 +176,6 @@
     <button role="tab" aria-selected="false" data-tab="inputs">Inputs</button>
     <button role="tab" aria-selected="false" data-tab="results">Results</button>
     <button role="tab" aria-selected="false" data-tab="compare">Compare</button>
-    <button role="tab" aria-selected="false" data-tab="target">Target</button>
     <button role="tab" aria-selected="false" data-tab="help">Help</button>
     <button role="tab" aria-selected="false" data-tab="algorithm">Algorithm</button>
   </nav>
@@ -240,25 +227,6 @@
   <div class="card"><h2>Scenarios — same model, cluster &amp; algorithm</h2>
     <button class="action" id="compare-scen-btn">Compare scenarios</button>
     <div id="compare-scen" style="margin-top:12px"></div></div>
-</div></section>
-
-<section id="tab-target" hidden><div class="wide">
-  <div class="target-wrap">
-    <div class="card"><h2>Target</h2>
-      <div class="target-controls">
-        <div class="field"><label for="target-metric">Target</label>
-          <select id="target-metric"></select></div>
-        <div class="field"><label for="target-value">Value</label>
-          <input id="target-value" type="number" step="any" value="0"></div>
-        <div class="field"><label for="target-lever">Solve for</label>
-          <select id="target-lever"></select></div>
-        <div class="field"><label aria-hidden="true">&nbsp;</label>
-          <button class="action" id="target-solve">Solve</button></div>
-      </div>
-    </div>
-    <div class="card"><h2>Answer</h2><div id="target-result">
-      <p class="empty">Set a target, press Solve.</p></div></div>
-  </div>
 </div></section>
 
 <section id="tab-help" hidden><div class="wide">
@@ -360,7 +328,6 @@
         <div class="gloss-entry"><dt>SOCP</dt><dd>Second-order cone programming: a cone-shaped rule, ||export − target|| ≤ cap, limiting how spiky grid export can be. The same maths family relaxes AC power flow in grid studies. Screening penalty in the browser.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="T"><h3>T</h3>
-        <div class="gloss-entry"><dt>Target-seeking</dt><dd>Working backwards: set the answer you want — NPV of zero, revenue of €80m a year — and the Target tab finds what one lever must be to hit it, like the PPA price or how much cheaper building must get. If the target cannot be reached, it shows the range that can.</dd></div>
         <div class="gloss-entry"><dt>Tax <span class="gloss-meta">% · default 25</span></dt><dd>Tax on profit. Earn €100m profit at 25% tax and €25m goes to the government, €75m stays.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="U"><h3>U</h3>
@@ -401,7 +368,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
 <script type="module">
-import {solve, targetSeek, TARGETS, SOLVE_FOR, relevantParameters,
+import {solve, relevantParameters,
   addableParameters, PARAMETERS, DEFAULTS,
   MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES} from "./engine.js";
 
@@ -427,7 +394,7 @@ fill("scenario",SCENARIO_OPTS); fill("algorithm",ALGO_OPTS);
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   if(b.dataset.tab==="algorithm"&&b.getAttribute("aria-selected")==="true") return;
   document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
-  ["home","inputs","results","compare","target","help","algorithm"].forEach(t=>$("tab-"+t).hidden=t!==b.dataset.tab);
+  ["home","inputs","results","compare","help","algorithm"].forEach(t=>$("tab-"+t).hidden=t!==b.dataset.tab);
   if(b.dataset.tab==="home") requestAnimationFrame(resizeCharts);
   if(b.dataset.tab==="algorithm"){ renderAlgorithm(); algoSetStage(0); algoPlay(); }
   else algoPause();
@@ -1002,64 +969,6 @@ window.addEventListener("resize",()=>{
   if(packet&&cards[algoStage]) packet.style.left=(cards[algoStage].offsetLeft-14)+"px";
 });
 
-
-
-// --- Target tab: inverse optimisation by bisection over solve() ---
-const TARGET_OPTS=[["project_npv","Project NPV €m"],["revenue","Revenue €m/yr"],
-  ["export_twh","Export TWh/yr"],["firmness_pct","Firmness %"],
-  ["project_irr_pct","IRR %"]];
-const LEVER_OPTS=[["ppa_price","PPA price"],["capex_scale","Capex scale %"],
-  ["capacity_scale","Capacity scale %"],["ancillary_price","Ancillary price"]];
-const TARGET_DEFAULTS={project_npv:0,revenue:80,export_twh:1,
-  firmness_pct:95,project_irr_pct:10};
-fill("target-metric",TARGET_OPTS); fill("target-lever",LEVER_OPTS);
-$("target-metric").addEventListener("change",()=>{
-  $("target-value").value=TARGET_DEFAULTS[$("target-metric").value]; });
-$("target-solve").onclick=async()=>{
-  const btn=$("target-solve"), out=$("target-result");
-  const target=$("target-metric").value, lever=$("target-lever").value;
-  const targetValue=parseFloat($("target-value").value);
-  const T=TARGETS[target], L=SOLVE_FOR[lever];
-  if(Number.isNaN(targetValue)){
-    out.innerHTML="<p class='empty'>Enter a target value.</p>"; return; }
-  btn.disabled=true;
-  out.innerHTML="<p class='empty'>Solving…</p>";
-  try{
-    const r=await targetSeek({model:$("model").value,clusterKey:$("cluster").value,
-      scenarioKey:$("scenario").value,inputs:currentInputs(),
-      algorithm:$("algorithm").value,highs,target,targetValue,solveFor:lever,
-      onProgress:({evaluations})=>{
-        out.innerHTML=`<p class='empty'>Solving… ${evaluations} evaluations</p>`; }});
-    const ml=MODEL_OPTS.find(x=>x[0]===$("model").value)[1],
-          cl=CLUSTER_OPTS.find(x=>x[0]===$("cluster").value)[1],
-          sl=SCENARIO_OPTS.find(x=>x[0]===$("scenario").value)[1],
-          al=ALGO_OPTS.find(x=>x[0]===$("algorithm").value)[1];
-    const context=`${ml} · ${cl} · ${sl} · ${al}`;
-    if(!r.feasible){
-      out.innerHTML=`<p class="target-answer">Not reachable</p>`+table([
-        ["Target",`${T.label} ${fmt(targetValue,T.digits)} ${T.unit}`],
-        ["Achievable",`${fmt(r.minAchieved,T.digits)} to ${fmt(r.maxAchieved,T.digits)} ${T.unit}`],
-        ["Lever range",`${L.label} ${L.lo}–${L.hi} ${L.unit}`],
-        ["Context",context]]);
-    }else{
-      const d=r.result.design_mw,f=r.result.finance_eur_m,a=r.result.annual;
-      out.innerHTML=`<p class="target-answer">${L.label} = `+
-        `${fmt(r.requiredValue,L.digits)} ${L.unit}</p>`+table([
-        ["Achieved",`${T.label} ${fmt(r.achieved,T.digits)} ${T.unit}`],
-        ["Design",`Solar ${fmt(d.pv,1)} MW · Wind ${fmt(d.wind,1)} MW · `+
-          `Battery ${fmt(d.bess_mw,1)} MW / ${fmt(d.bess_mwh,1)} MWh · `+
-          `Gas ${fmt(d.gas,1)} MW · Electrolyser ${fmt(d.electrolyser,1)} MW`],
-        ["Project NPV",eur(f.project_npv)],
-        ["Revenue /yr",eur(f.revenue)],
-        ["Export",fmt(a.export_twh,3)+" TWh/yr"],
-        ["Firmness",a.firmness_pct==null?"—":fmt(a.firmness_pct,1)+"%"],
-        ["IRR",fmt(f.project_irr_pct,1)+"%"],
-        ["Context",context],
-        ["Evaluations",String(r.evaluations)]]);
-    }
-  }catch(e){ out.innerHTML=`<p class='empty'>Error: ${esc(e.message)}</p>`; }
-  btn.disabled=false;
-};
 
 // Glossary live search
 (function(){
