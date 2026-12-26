@@ -250,6 +250,18 @@ function prepare(model, clusterKey, scenarioKey, inputs) {
   for (const k of CAPEX_KEYS) p[k] *= sc.capex;
   if ("wind_capex_m" in cl && !(inputs && "capex_wind_m" in inputs))
     p.capex_wind_m = cl.wind_capex_m * sc.capex;
+  // Target-seeking levers (internal inputs, not dashboard parameters):
+  // __capex_scale % multiplies every build cost; __capacity_scale %
+  // scales the fixed design, sizing caps/floors and grid connection
+  // proportionally (firm block stays — it is the customer's promise).
+  if (inputs && inputs.__capex_scale!=null)
+    for (const k of CAPEX_KEYS) p[k] *= inputs.__capex_scale/100;
+  if (inputs && inputs.__capacity_scale!=null) {
+    const f=inputs.__capacity_scale/100;
+    for (const k of [...CAP,"max_pv","max_wind","max_bess_mw","max_bess_mwh",
+      "max_gas","max_electrolyser","min_pv","min_wind","min_electrolyser",
+      "grid_cap"]) if (cl[k]!=null) cl[k]*=f;
+  }
   if ("ppa_price" in cl && !(inputs && "ppa_price" in inputs))
     p.ppa_price = cl.ppa_price;
   const [pv_cf, wind_cf, rawPrice] = profiles(cl, sc.resource);
@@ -738,4 +750,80 @@ export function solve(model="sizing", clusterKey="brzezinka", scenarioKey="base"
     equity_cf_tenor:round(cf-ds,1), life:Math.trunc(p.life), tenor};
   delete result._cashflow;
   return result;
+}
+
+// ---- Target-seeking (inverse optimisation) ----
+// Set the answer you want (NPV, revenue, export, firmness, IRR) and
+// solve backwards for one lever by bisection over solve(). The lever
+// must move the target monotonically; endpoints are checked first and
+// an unreachable target reports the achievable range instead of lying.
+export const TARGETS = {
+  project_npv:{label:"Project NPV", unit:"€m", digits:1,
+    get:r=>r.finance_eur_m.project_npv},
+  revenue:{label:"Revenue", unit:"€m/yr", digits:1,
+    get:r=>r.finance_eur_m.revenue},
+  export_twh:{label:"Export", unit:"TWh/yr", digits:3,
+    get:r=>r.annual.export_twh},
+  firmness_pct:{label:"Firmness", unit:"%", digits:1,
+    get:r=>r.annual.firmness_pct},
+  project_irr_pct:{label:"IRR", unit:"%", digits:1,
+    get:r=>r.finance_eur_m.project_irr_pct},
+};
+export const SOLVE_FOR = {
+  ppa_price:{label:"PPA price", unit:"€/MWh", digits:1, lo:0, hi:300,
+    apply:(inputs,v)=>({...inputs, ppa_price:v})},
+  capex_scale:{label:"Capex scale", unit:"%", digits:1, lo:10, hi:300,
+    apply:(inputs,v)=>({...inputs, __capex_scale:v})},
+  capacity_scale:{label:"Capacity scale", unit:"%", digits:1, lo:10, hi:300,
+    apply:(inputs,v)=>({...inputs, __capacity_scale:v})},
+  ancillary_price:{label:"Ancillary price", unit:"€/MW/h", digits:1, lo:0, hi:100,
+    apply:(inputs,v)=>({...inputs, ancillary_price:v})},
+};
+
+export async function targetSeek({model="sizing", clusterKey="brzezinka",
+    scenarioKey="base", inputs=null, algorithm="milp", highs=null,
+    target="project_npv", targetValue=0, solveFor="ppa_price",
+    iterations=25, onProgress=null}={}) {
+  const T=TARGETS[target], L=SOLVE_FOR[solveFor];
+  if (!T) throw new Error(`unknown target ${target}`);
+  if (!L) throw new Error(`unknown solve-for lever ${solveFor}`);
+  if (!Number.isFinite(targetValue)) throw new Error("target value must be a number");
+  const base={...(inputs||{})};
+  let evaluations=0;
+  const evaluate=async v=>{
+    evaluations++;
+    const result=solve(model,clusterKey,scenarioKey,L.apply(base,v),algorithm,highs);
+    const achieved=T.get(result);
+    if (onProgress) onProgress({evaluations, value:v, achieved});
+    // Yield so the browser can paint progress between MILP solves.
+    await new Promise(r=>setTimeout(r,0));
+    return {value:v, achieved, result};
+  };
+  const atLo=await evaluate(L.lo), atHi=await evaluate(L.hi);
+  const range={minAchieved:Math.min(atLo.achieved,atHi.achieved),
+    maxAchieved:Math.max(atLo.achieved,atHi.achieved),
+    atLo, atHi, evaluations};
+  if (!Number.isFinite(atLo.achieved) || !Number.isFinite(atHi.achieved))
+    return {feasible:false, target, targetValue, solveFor, ...range,
+      reason:`${T.label} is not defined for this cluster/hypothesis.`};
+  if (targetValue<range.minAchieved || targetValue>range.maxAchieved)
+    return {feasible:false, target, targetValue, solveFor, ...range,
+      reason:`Target unreachable: ${L.label} ${L.lo}–${L.hi} ${L.unit} `+
+        `gives ${T.label} ${range.minAchieved} to ${range.maxAchieved} ${T.unit}.`};
+  // Bisection, either direction (capex scale falls as NPV rises, etc.)
+  let lo=L.lo, hi=L.hi, flo=atLo.achieved-targetValue;
+  let best=Math.abs(atLo.achieved-targetValue)<Math.abs(atHi.achieved-targetValue)
+    ? atLo : atHi;
+  for (let i=0;i<iterations;i++) {
+    const mid=(lo+hi)/2, ev=await evaluate(mid);
+    if (Math.abs(ev.achieved-targetValue)<Math.abs(best.achieved-targetValue))
+      best=ev;
+    if ((ev.achieved-targetValue)*flo>0) { lo=mid; flo=ev.achieved-targetValue; }
+    else hi=mid;
+    if (Math.abs(ev.achieved-targetValue)<=
+        Math.max(1e-6,Math.abs(targetValue)*1e-4)) { best=ev; break; }
+  }
+  return {feasible:true, target, targetValue, solveFor,
+    requiredValue:best.value, achieved:best.achieved, result:best.result,
+    evaluations, ...range, evaluations};
 }
