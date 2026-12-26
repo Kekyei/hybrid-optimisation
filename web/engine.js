@@ -58,6 +58,35 @@ export const DEFAULTS = {
 export const CAPEX_KEYS = ["capex_pv_m","capex_wind_m","capex_bess_mw_m","capex_bess_mwh_m",
   "capex_gas_m","capex_electrolyser_m"];
 export const CAP = ["pv","wind","bess_mw","bess_mwh","gas","electrolyser"];
+// Editable Design MW group shown at the top of Parameters. Defaults are the
+// selected cluster's report design; the user can change every value, so no
+// capacity or grid limit is hidden in the backend. Semantics: in Sizing
+// these values are caps (the optimiser may build up to them, floor 0, and
+// 0 excludes a technology); in every other hypothesis they are the exact
+// fixed design. Grid cap is the exact export limit in all hypotheses.
+// Report-committed capacities (min_* in CLUSTERS, shown as ">=" floors in
+// the UI) remain floors in Sizing, capped by the edited value: editing
+// Solar to 200 makes the floor 200, editing to 0 excludes it.
+export const DESIGN_FIELDS = [
+  ["pv","Solar","MW"],["wind","Wind","MW"],
+  ["bess_mw","Battery","MW"],["bess_mwh","Battery energy","MWh"],
+  ["gas","Gas","MW"],["electrolyser","Electrolyser","MW"],
+  ["grid_cap","Grid cap","MW"],
+];
+export function reportDesign(clusterKey="brzezinka") {
+  const cl=CLUSTERS[clusterKey];
+  return Object.fromEntries(DESIGN_FIELDS.map(([k])=>[k,cl[k]]));
+}
+function designOverrides(clusterKey, inputs) {
+  const raw=inputs&&inputs.design_mw;
+  if (!raw||typeof raw!=="object") return null;
+  const design=reportDesign(clusterKey);
+  for (const [k] of DESIGN_FIELDS) {
+    const v=Number(raw[k]);
+    if (Number.isFinite(v)) design[k]=Math.max(0,v);
+  }
+  return design;
+}
 
 export const ALGORITHMS = {
   milp:"MILP exact (linearised) — branch-and-cut, proven optimal for the linear model",
@@ -72,7 +101,7 @@ export const ALGORITHMS = {
   bilinear:"Bilinear — non-convex capacity x export cannibalisation product (screening DE)",
   metaheuristic_ga:"Metaheuristic — genetic algorithm sizing search, heuristic dispatch",
   minlp:"MINLP-style nonlinear — differential evolution, curved part-load physics, integer modules",
-  greedy:"Greedy EMS heuristic — rule-based dispatch of the report design, no search",
+  greedy:"Greedy EMS heuristic — rule-based dispatch of the Design MW values, no search",
 };
 export const ALGORITHM_NOTES = {
   milp:"Straight-line equipment curves; gas on/off is integer. Fast and proven optimal — for the simplified model, not reality.",
@@ -115,11 +144,14 @@ export const PARAMETERS = {
   bess_rte:["Battery RTE","%","Plant"],
 };
 
-export function relevantParameters(model="sizing", clusterKey="brzezinka") {
+export function relevantParameters(model="sizing", clusterKey="brzezinka", design=null) {
   const cl = CLUSTERS[clusterKey];
   const can = {}, has = {};
   for (const t of ["pv","wind","bess_mw","gas","electrolyser"]) {
-    can[t] = cl["max_"+t] > 0; has[t] = cl[t] > 0;
+    // With editable Design MW, relevance follows the visible values:
+    // sizing caps > 0 can be built; fixed hypotheses use exact values > 0.
+    can[t] = design ? design[t] > 0 : cl["max_"+t] > 0;
+    has[t] = design ? design[t] > 0 : cl[t] > 0;
   }
   const firm = cl.firm_block > 0;
   const show = [];
@@ -127,12 +159,12 @@ export function relevantParameters(model="sizing", clusterKey="brzezinka") {
     if (can.pv) show.push("capex_pv_m");
     if (can.wind) show.push("capex_wind_m");
     if (can.bess_mw) show.push("capex_bess_mw_m","capex_bess_mwh_m");
-    if (can.gas && has.gas) show.push("capex_gas_m");
+    if (can.gas) show.push("capex_gas_m");
     if (can.electrolyser) show.push("capex_electrolyser_m");
     show.push("opex_pct","wacc","life");
     if (can.electrolyser) show.push("h2_price");
     if (can.bess_mw) show.push("ancillary_price");
-    if (can.gas && has.gas) show.push("gas_cost","carbon_cost");
+    if (can.gas) show.push("gas_cost","carbon_cost");
     if (can.bess_mw) show.push("bess_rte");
   } else if (model === "dispatch") {
     if (has.electrolyser) show.push("h2_price");
@@ -155,8 +187,8 @@ export function relevantParameters(model="sizing", clusterKey="brzezinka") {
   return Object.keys(PARAMETERS).filter(k => show.includes(k));
 }
 
-export function addableParameters(model, clusterKey, alreadyShown=[]) {
-  const shown = new Set([...relevantParameters(model, clusterKey), ...alreadyShown]);
+export function addableParameters(model, clusterKey, alreadyShown=[], design=null) {
+  const shown = new Set([...relevantParameters(model, clusterKey, design), ...alreadyShown]);
   return Object.keys(PARAMETERS).filter(k => !shown.has(k));
 }
 
@@ -247,6 +279,16 @@ function avgDay(series) {
 function prepare(model, clusterKey, scenarioKey, inputs) {
   const p = {...DEFAULTS, ...(inputs||{})};
   const cl = {...CLUSTERS[clusterKey]}, sc = SCENARIOS[scenarioKey];
+  const design = designOverrides(clusterKey, inputs);
+  if (design) {
+    // Visible Design MW replaces every hidden design/cap/floor value.
+    for (const k of CAP) {
+      cl[k]=design[k]; cl["max_"+k]=design[k];
+      cl["min_"+k]=Math.min(CLUSTERS[clusterKey]["min_"+k]||0, design[k]);
+    }
+    cl.grid_cap=design.grid_cap;
+    cl.design_edited=true;
+  }
   for (const k of CAPEX_KEYS) p[k] *= sc.capex;
   if ("wind_capex_m" in cl && !(inputs && "capex_wind_m" in inputs))
     p.capex_wind_m = cl.wind_capex_m * sc.capex;
@@ -344,7 +386,7 @@ function resultFromSim(model, clusterKey, caps, ctx, nonlinear=false) {
       caps.bess_mwh, capture),
     finance_eur_m:finance(p, capex, revenue, fuelCarbon, useful),
     dispatch_avg_day:avgDay(series),
-    assumptions:"Synthetic profiles/prices; report capacities where named; capex/finance are editable screening assumptions.",
+    assumptions:"Synthetic profiles/prices; Design MW defaults to report capacities and is editable (caps in Sizing, exact design otherwise); capex/finance are editable screening assumptions.",
     _unserved_mwh:agg.unserved,
     _cashflow:finance(p,capex,revenue,fuelCarbon,useful).annual_cashflow,
   };
@@ -353,13 +395,20 @@ function resultFromSim(model, clusterKey, caps, ctx, nonlinear=false) {
 // ---- algorithms/_search.py ----
 function capsFromX(x, cl, integerModules=false) {
   let [pv,wind,bess_mw,duration,gas,elec]=x;
-  if (integerModules) { gas=Math.round(gas/5)*5; elec=Math.round(elec/10)*10; }
+  if (integerModules) {
+    gas=Math.min(cl.max_gas,Math.round(gas/5)*5);
+    elec=Math.min(cl.max_electrolyser,Math.round(elec/10)*10);
+  }
   return {pv, wind, bess_mw, bess_mwh:Math.min(bess_mw*duration, cl.max_bess_mwh),
     gas, electrolyser:elec};
 }
 function searchBounds(cl) {
+  // Battery duration bound follows the visible MW/MWh caps, so an edited
+  // MWh cap is never silently cut by a hidden 1-6h duration rule.
+  const durationHi = cl.max_bess_mw>0&&cl.max_bess_mwh>0
+    ? cl.max_bess_mwh/cl.max_bess_mw : 0;
   return [[cl.min_pv||0,cl.max_pv],[cl.min_wind||0,cl.max_wind],[0,cl.max_bess_mw],
-    [1,6],[0,cl.max_gas],[cl.min_electrolyser||0,cl.max_electrolyser]];
+    [0,durationHi],[0,cl.max_gas],[cl.min_electrolyser||0,cl.max_electrolyser]];
 }
 function objective(result, ctx) {
   const r=ctx.p.wacc/100, life=Math.trunc(ctx.p.life);
@@ -493,8 +542,8 @@ function classPenalty(algorithm, caps, ctx, series) {
 function capsFromXClass(x, cl, algorithm) {
   const caps=capsFromX(x, cl, INTEGER_CLASSES.includes(algorithm));
   if (INTEGER_CLASSES.includes(algorithm)) {
-    caps.bess_mw=Math.round(caps.bess_mw/10)*10;
-    caps.bess_mwh=Math.min(caps.bess_mw*Math.max(1,Math.min(6,x[3])), cl.max_bess_mwh);
+    caps.bess_mw=Math.min(cl.max_bess_mw,Math.round(caps.bess_mw/10)*10);
+    caps.bess_mwh=Math.min(caps.bess_mw*Math.max(0,x[3]), cl.max_bess_mwh);
   }
   return caps;
 }
@@ -590,7 +639,9 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
   }
   const rows=[]; // [coefs {j:v}, lo, hi]
   const add=(coefs,lo,hi)=>rows.push([coefs,lo,hi]);
-  add({3:1,2:-6},-Infinity,0); add({2:1,3:-1},-Infinity,0);
+  // Legacy 1-6h battery-duration coupling only without Design MW input;
+  // edited MW/MWh values are honoured exactly, with no hidden ratio rule.
+  if (!cl.design_edited) { add({3:1,2:-6},-Infinity,0); add({2:1,3:-1},-Infinity,0); }
   for (let t=0;t<HOURS;t++) {
     add({[idx(t,"pv_use")]:1,[idx(t,"wind_use")]:1,[idx(t,"gas")]:1,
       [idx(t,"discharge")]:1,[idx(t,"unserved")]:1,[idx(t,"export")]:-1,
@@ -688,7 +739,7 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
       caps.bess_mwh,capture),
     finance_eur_m:fin,
     dispatch_avg_day:avgDay(series),
-    assumptions:"Synthetic profiles/prices; report capacities where named; capex/finance are editable screening assumptions.",
+    assumptions:"Synthetic profiles/prices; Design MW defaults to report capacities and is editable (caps in Sizing, exact design otherwise); capex/finance are editable screening assumptions.",
     _cashflow:fin.annual_cashflow,
   };
   if (model==="ems_performance") out.kpi_deviation={
