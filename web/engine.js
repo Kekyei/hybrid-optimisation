@@ -286,6 +286,7 @@ function prepare(model, clusterKey, scenarioKey, inputs) {
       cl[k]=design[k]; cl["max_"+k]=design[k];
       cl["min_"+k]=Math.min(CLUSTERS[clusterKey]["min_"+k]||0, design[k]);
     }
+    if(design.bess_mw===0||design.bess_mwh===0){design.bess_mw=0;design.bess_mwh=0;cl.bess_mw=0;cl.bess_mwh=0;cl.max_bess_mw=0;cl.max_bess_mwh=0;cl.min_bess_mw=0;cl.min_bess_mwh=0;}
     cl.grid_cap=design.grid_cap;
     cl.design_edited=true;
   }
