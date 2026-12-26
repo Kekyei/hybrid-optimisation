@@ -7,8 +7,8 @@ def test_milp_brzezinka_sizing():
     assert 100 < r["finance_eur_m"]["project_npv"] < 180
 
 
-def test_greedy_dispatch_runs():
-    r = solve("dispatch", "rio_cullen", "base", algorithm="greedy")
+def test_rio_dispatch_meets_site_demand():
+    r = solve("dispatch", "rio_cullen", "base", algorithm="milp")
     assert r["annual"]["firmness_pct"] > 95
 
 
@@ -18,25 +18,39 @@ def test_parameter_relevance():
     assert "h2_price" in zeeland and "h2_price" not in brzezinka
     assert "h2_price" in addable_parameters("sizing", "brzezinka", "milp")
     dispatch = relevant_parameters("dispatch", "brzezinka", "milp")
-    assert "ancillary_price" not in dispatch
+    assert "ancillary_price" in dispatch and "h2_price" not in dispatch
     battery = relevant_parameters("battery_stacking", "brzezinka", "milp")
     assert "ancillary_price" in battery
 
 
 def test_strict_per_model_matrix():
-    # the selected model decides the set; nothing irrelevant shows
-    assert relevant_parameters("sizing", "brzezinka") == [
-        "capex_pv_m", "capex_wind_m", "capex_bess_mw_m", "capex_bess_mwh_m",
-        "opex_pct", "wacc", "life", "ancillary_price", "bess_rte"]
-    assert relevant_parameters("dispatch", "brzezinka") == ["bess_rte"]
-    assert relevant_parameters("battery_stacking", "brzezinka") == [
-        "capex_bess_mw_m", "capex_bess_mwh_m", "ancillary_price", "bess_rte"]
-    assert relevant_parameters("ppa_portfolio", "ascenty") == [
-        "ppa_price", "ppa_share", "unserved_penalty"]
+    # Representative inputs per cluster + hypothesis; nothing irrelevant.
+    assert relevant_parameters("dispatch", "brzezinka") == [
+        "ancillary_price", "bess_rte", "bess_degradation"]
+    assert set(relevant_parameters("dispatch", "ascenty")) == {
+        "firm_demand_mw", "ppa_price", "unserved_penalty",
+        "ancillary_price", "bess_rte", "bess_degradation"}
+    assert set(relevant_parameters("dispatch", "rio_cullen")) == {
+        "firm_demand_mw", "unserved_penalty", "gas_cost", "carbon_cost",
+        "gas_min_load_pct", "gas_ramp_pct_h", "gas_start_cost",
+        "gas_min_up_h", "gas_min_down_h", "bess_rte", "bess_degradation"}
+    assert relevant_parameters("dispatch", "centre_manche") == [
+        "ppa_price", "ppa_share"]
+    assert "h2_target_kt" in relevant_parameters("dispatch", "zeeland")
     assert relevant_parameters("ems_performance", "centre_manche") == []
     investment = relevant_parameters("investment", "brzezinka")
     assert {"tax", "gearing", "debt_rate", "debt_tenor"} <= set(investment)
     assert "capex_pv_m" not in investment and "h2_price" not in investment
+
+
+def test_all_clusters_dispatch_lp_milp():
+    # LP is the optimistic bound: NPV >= MILP NPV (within solver gap).
+    for cluster in ("brzezinka", "ascenty", "zeeland", "rio_cullen",
+                    "centre_manche"):
+        lp = solve("dispatch", cluster, "base", algorithm="lp")
+        milp = solve("dispatch", cluster, "base", algorithm="milp")
+        assert lp["finance_eur_m"]["project_npv"] >= \
+            milp["finance_eur_m"]["project_npv"] - 15
 
 
 def test_zeeland_dispatch_milp_supplies_hydrogen():

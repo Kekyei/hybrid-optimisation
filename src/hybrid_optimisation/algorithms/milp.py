@@ -1,9 +1,21 @@
-"""MILP family: exact linearised, piecewise-linear convex, LP relaxation.
+"""One physical model, three formulations: LP, MILP, MINLP.
 
-One formulation builder, three variants selected by `algorithm`:
-- milp: integer gas commitment, linearised equipment curves
-- milp_pwl: gas fuel cost in convex segments (marginal cost rises with output)
-- lp_relaxation: no integer commitment (fast optimistic bound)
+Every cluster/hypothesis shares the same hourly energy balance, battery
+SOC dynamics, grid cap, firm-demand and ancillary-reserve constraints.
+The algorithm changes only two things:
+- lp:    binaries relaxed (fractional commitment) — optimistic bound.
+- milp:  integer commitment, linear equipment curves.
+- minlp: integer commitment plus curved part-load efficiency
+         (electrolyser kg/MWh peaks near 60% load; gas fuel cost per MWh
+         rises at part load, as ordered piecewise segments with binary
+         segment selection), start-up costs and minimum up/down times.
+
+Cluster obligations come from the TotalEnergies report: Ascenty firm
+110 MW 24/7, Zeeland 30 kt/yr H2 supply with storage, Rio Cullen site
+demand with fuel-gas backup, Brzezinka solar+battery one grid connection,
+Centre Manche offshore-wind PPA export. Profiles/prices are synthetic
+screening assumptions; capacities/prices named in the report are used
+where given. This is not OptimHYSe.
 """
 import math
 import numpy as np
@@ -11,6 +23,21 @@ from scipy.optimize import milp, LinearConstraint, Bounds
 from scipy import sparse
 from ..data import CLUSTERS, MODELS, SCENARIOS, DEFAULTS, CAPEX_KEYS, HOURS, WEIGHT
 from ..profiles import profiles, crf, irr_of
+
+def _min_up_down(add, idx, t, on_var, start_var, up_h, down_h):
+    """Minimum up/down time constraints for one commitment variable."""
+    up_h = max(1, round(up_h)); down_h = max(1, round(down_h))
+    if t + up_h <= HOURS:
+        row = {idx(t, start_var): -up_h}
+        for k in range(up_h):
+            row[idx(t + k, on_var)] = 1
+        add(row, 0, np.inf)
+    if down_h > 1 and t > 0 and t + down_h <= HOURS:
+        row = {idx(t - 1, on_var): -down_h, idx(t, on_var): down_h}
+        for k in range(down_h):
+            row[idx(t + k, on_var)] = row.get(idx(t + k, on_var), 0) - 1
+        add(row, -down_h, np.inf)
+
 
 def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inputs=None, algorithm="milp"):
     """Run one segmented model. Returns dict of design, dispatch summary, finance."""
@@ -24,33 +51,43 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
         p["ppa_price"] = cl["ppa_price"]
     pv_cf, wind_cf, price = profiles(cl, sc["resource"])
     price = price * sc["price"]
-    demand = np.full(HOURS, float(cl["firm_block"]))
+    firm_mw = p["firm_demand_mw"] if p["firm_demand_mw"] > 0 else float(cl["firm_block"])
+    demand = np.full(HOURS, firm_mw)
     eta = math.sqrt(p["bess_rte"] / 100.0)
     sizing = model == "sizing"
-    ancillary = 0.3 * p["ancillary_price"] * sc["ancillary"] if model in ("battery_stacking", "sizing") or (model == "dispatch" and cluster_key == "zeeland") else 0.0  # 30% eligible-hours/market-depth factor
+    # Ancillary reserve is available wherever a battery exists and the
+    # hypothesis values operation; 0.3 = eligible-hours/market-depth factor.
+    ancillary = 0.3 * p["ancillary_price"] * sc["ancillary"] if model in ("battery_stacking", "sizing", "dispatch") and cluster_key in ("brzezinka", "ascenty", "zeeland") else 0.0
     gas_unit_cost = (p["gas_cost"] + p["carbon_cost"]) * sc["fuel_carbon"]   # EUR/MWh_e
-    h2_value = p["h2_price"] * 20.0                                          # EUR per MWh_e (50 kWh/kg)
+    h2_value = p["h2_price"] * 1000.0 / max(p["elec_sec_kwh_kg"], 1.0)       # EUR per MWh_e
 
     # variable layout: 6 capacities, then 11 per hour
     CAP = ["pv", "wind", "bess_mw", "bess_mwh", "gas", "electrolyser"]
     VAR = ["pv_use", "wind_use", "gas", "charge", "discharge", "soc",
            "export", "elec", "unserved", "reserve", "u"]
-    if algorithm == "milp_pwl":
-        VAR = VAR + ["gas_seg1", "gas_seg2", "gas_seg3"]
-    # Zeeland Dispatch MILP: representative operation of the report design
-    # (795 MW OranjeWind + 250 MW electrolyser supplying up to 30 kt H2/yr).
-    zeeland_dispatch = model == "dispatch" and cluster_key == "zeeland" and algorithm in ("milp", "minlp")
-    zeeland_minlp = zeeland_dispatch and algorithm == "minlp"
-    if zeeland_dispatch:
-        VAR = VAR + ["elec_on", "batt_charge_on", "h2_storage_kg",
-                     "h2_delivered_kg", "h2_shortfall_kg", "h2_excess_kg"]
-    if zeeland_minlp:
-        # nonlinear efficiency curve: ordered piecewise segments, binary
-        # segment selection, start-up cost, minimum up/down times
-        VAR = VAR + ["h2_prod_kg", "elec_start"] + \
-            [f"elec_seg{i}" for i in range(1, 6)] + \
+    # Which equipment this cluster has (report design or sizing option).
+    # In Dispatch the design is fixed, so equipment with 0 MW is absent;
+    # in Sizing it is an option the optimiser may build.
+    has_bess = (cl["max_bess_mw"] if sizing else cl["bess_mw"]) > 0
+    has_gas = (cl["max_gas"] if sizing else cl["gas"]) > 0
+    has_elec = (cl["max_electrolyser"] if sizing else cl["electrolyser"]) > 0
+    minlp = algorithm == "minlp"
+    # Zeeland H2 supply obligation applies in Dispatch and Sizing.
+    zeeland_h2 = cluster_key == "zeeland"  # H2 supply obligation in every hypothesis
+    zeeland_dispatch = zeeland_h2  # legacy name for output block
+    zeeland_minlp = zeeland_h2 and minlp
+    VAR += ["elec_on", "batt_charge_on", "gas_start", "elec_start"]
+    if zeeland_h2:
+        VAR += ["h2_storage_kg", "h2_delivered_kg", "h2_shortfall_kg", "h2_excess_kg"]
+    if minlp and has_elec:
+        VAR += ["h2_prod_kg"] + [f"elec_seg{i}" for i in range(1, 6)] + \
             [f"elec_seg_on{i}" for i in range(1, 6)]
-    elec_cap_mw = cl["electrolyser"]
+    if minlp and has_gas:
+        VAR += [f"gas_seg{i}" for i in range(1, 5)] + \
+            [f"gas_seg_on{i}" for i in range(1, 5)]
+    # Electrolyser efficiency curve reference capacity: fixed design in
+    # Dispatch, sizing cap in Sizing (curve shape is load-fraction based).
+    elec_cap_mw = cl["max_electrolyser"] if sizing else cl["electrolyser"]
     elec_min_mw = elec_cap_mw * p["elec_min_load_pct"] / 100
     curve_frac = [p["elec_min_load_pct"] / 100, 0.30, 0.45, 0.60, 0.80, 1.00]
     curve_frac = [v for i, v in enumerate(curve_frac) if i == 0 or v > curve_frac[i-1]]
@@ -59,6 +96,13 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
             (0.80 + 0.22 * math.exp(-((frac - 0.6) ** 2) / 0.08)) / 1.02
     curve_mw = [elec_cap_mw * f for f in curve_frac]
     curve_kg = [kg_at(f) for f in curve_frac]
+    # Gas part-load fuel-cost curve: marginal EUR/MWh multipliers by load
+    # segment (efficiency falls at part load, literature-typical shape).
+    gas_cap_mw = cl["max_gas"] if sizing else cl["gas"]
+    gas_frac = [p["gas_min_load_pct"] / 100, 0.60, 1.00]
+    gas_frac = [v for i, v in enumerate(gas_frac) if i == 0 or v > gas_frac[i-1]]
+    gas_mw_pts = [gas_cap_mw * f for f in gas_frac]
+    gas_mult = [1.45, 1.10, 0.95][:len(gas_frac)]
     kg_per_mwh = 1000.0 / max(p["elec_sec_kwh_kg"], 1.0)
     h2_demand_kg_h = p["h2_target_kt"] * 1e6 / 8760.0
     n = 6 + HOURS * len(VAR)
@@ -75,31 +119,36 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
         c[idx(t, "export")] = -w * price[t]
         if "wind" in cl.get("capex_excluded", []):
             c[idx(t, "wind_use")] = w * cl.get("power_transfer_price", 0)  # portfolio power is not free
-        c[idx(t, "elec")] = 0.0 if zeeland_dispatch else -w * h2_value
-        if zeeland_dispatch:
+        c[idx(t, "elec")] = 0.0 if zeeland_h2 else -w * h2_value
+        if zeeland_h2:
             c[idx(t, "h2_delivered_kg")] = -w * p["h2_price"]
             c[idx(t, "h2_shortfall_kg")] = w * p["h2_shortfall_penalty"]
-        if zeeland_minlp:
+        if minlp:
             c[idx(t, "elec_start")] = w * p["elec_start_cost"]
+            c[idx(t, "gas_start")] = w * p["gas_start_cost"]
             c[idx(t, "elec")] += w * p["elec_degradation"]
         c[idx(t, "reserve")] = -w * ancillary
-        c[idx(t, "gas")] = 0.0 if algorithm == "milp_pwl" else w * gas_unit_cost
-        if algorithm == "milp_pwl":  # convex segments: marginal fuel cost rises with output
-            for seg, mult in [("gas_seg1", 0.85), ("gas_seg2", 1.0), ("gas_seg3", 1.25)]:
-                c[idx(t, seg)] = w * gas_unit_cost * mult
+        c[idx(t, "gas")] = 0.0 if (minlp and has_gas) else w * gas_unit_cost
+        if minlp and has_gas:
+            # first segment carries min-load fuel at the part-load penalty
+            c[idx(t, "u")] += w * gas_unit_cost * gas_mult[0] * gas_mw_pts[0]
+            for i in range(1, len(gas_mw_pts)):
+                c[idx(t, f"gas_seg{i}")] = w * gas_unit_cost * gas_mult[i]
         c[idx(t, "unserved")] = w * p["unserved_penalty"]
-        throughput = p["bess_degradation"] / 2 if zeeland_dispatch else 0.5
+        throughput = p["bess_degradation"] / 2  # EUR/MWh cycled, split charge/discharge
         c[idx(t, "charge")] = w * throughput
         c[idx(t, "discharge")] = w * throughput
         # firm-block energy is sold at PPA price: value served demand
         c[idx(t, "unserved")] += w * p["ppa_price"]
 
-    rows, lo_b, hi_b = [], [], []
+    # Constraint assembly via COO triplets (fast; one sparse build at end).
+    _rows, _cols, _vals, lo_b, hi_b = [], [], [], [], []
     def add(coefs, lo, hi):
-        row = sparse.lil_matrix((1, n))
+        r = len(lo_b)
         for j, v in coefs.items():
-            row[0, j] = v
-        rows.append(row); lo_b.append(lo); hi_b.append(hi)
+            if v:
+                _rows.append(r); _cols.append(j); _vals.append(v)
+        lo_b.append(lo); hi_b.append(hi)
 
     # BESS duration 1-6 h, capacities tied together
     add({3: 1, 2: -6}, -np.inf, 0); add({2: 1, 3: -1}, -np.inf, 0)
@@ -115,32 +164,63 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
         add({idx(t, "soc"): 1, 3: -1}, -np.inf, 0)
         add({idx(t, "reserve"): 1, idx(t, "soc"): -1}, -np.inf, 0)   # reserve needs stored energy
         add({idx(t, "gas"): 1, 4: -1}, -np.inf, 0)
-        if algorithm == "milp_pwl":
-            add({idx(t, "gas"): 1, idx(t, "gas_seg1"): -1, idx(t, "gas_seg2"): -1,
-                 idx(t, "gas_seg3"): -1}, 0, 0)
-            for seg, frac in [("gas_seg1", 0.35), ("gas_seg2", 0.35), ("gas_seg3", 0.30)]:
-                add({idx(t, seg): 1, 4: -frac}, -np.inf, 0)
         add({idx(t, "elec"): 1, 5: -1}, -np.inf, 0)
         big_m = max(cl["max_gas"], cl["gas"], 1.0)
         add({idx(t, "gas"): 1, idx(t, "u"): -big_m}, -np.inf, 0)
-        min_load = 0.35 * cl["gas"] if not sizing else 0.35 * min(big_m, 25.0)
+        min_load = p["gas_min_load_pct"] / 100 * (cl["gas"] if not sizing else min(big_m, 25.0))
         add({idx(t, "gas"): 1, idx(t, "u"): -min_load}, 0, np.inf)
         prev = idx(t - 1, "soc") if t % 24 else idx(t + 23, "soc")   # cyclic within each day
         add({idx(t, "soc"): 1, prev: -1, idx(t, "charge"): -eta,
              idx(t, "discharge"): 1 / eta}, 0, 0)
-        if zeeland_dispatch:
-            elec_cap, bess_cap = cl["electrolyser"], cl["bess_mw"]
-            add({idx(t, "elec"): 1, idx(t, "elec_on"): -elec_cap}, -np.inf, 0)
-            add({idx(t, "elec"): 1,
-                 idx(t, "elec_on"): -elec_cap * p["elec_min_load_pct"] / 100}, 0, np.inf)
-            if t > 0:  # electrolyser ramp limit
+        # --- universal operating constraints (every cluster) ---
+        if has_bess:
+            # battery cannot charge and discharge in the same hour
+            bess_big = max(cl["max_bess_mw"], 1.0)
+            add({idx(t, "charge"): 1, idx(t, "batt_charge_on"): -bess_big}, -np.inf, 0)
+            add({idx(t, "discharge"): 1, idx(t, "batt_charge_on"): bess_big}, -np.inf, bess_big)
+        # ancillary reserve and export share the grid connection
+        add({idx(t, "export"): 1, idx(t, "reserve"): 1}, -np.inf, cl["grid_cap"])
+        if has_elec:
+            # electrolyser commitment, minimum load and ramp limit
+            add({idx(t, "elec"): 1, idx(t, "elec_on"): -elec_cap_mw}, -np.inf, 0)
+            add({idx(t, "elec"): 1, idx(t, "elec_on"): -elec_min_mw}, 0, np.inf)
+            if t > 0:
                 add({idx(t, "elec"): 1, idx(t - 1, "elec"): -1}, -np.inf, p["elec_ramp_mw_h"])
                 add({idx(t, "elec"): -1, idx(t - 1, "elec"): 1}, -np.inf, p["elec_ramp_mw_h"])
-            # battery cannot charge and discharge in the same hour
-            add({idx(t, "charge"): 1, idx(t, "batt_charge_on"): -bess_cap}, -np.inf, 0)
-            add({idx(t, "discharge"): 1, idx(t, "batt_charge_on"): bess_cap}, -np.inf, bess_cap)
-            # ancillary reserve and export share the grid connection
-            add({idx(t, "export"): 1, idx(t, "reserve"): 1}, -np.inf, cl["grid_cap"])
+        if minlp and has_gas:
+            # gas load = min load (if on) + ordered part-load segments
+            row = {idx(t, "gas"): 1, idx(t, "u"): -gas_mw_pts[0]}
+            for i in range(1, len(gas_mw_pts)):
+                row[idx(t, f"gas_seg{i}")] = -1
+                add({idx(t, f"gas_seg{i}"): 1,
+                     idx(t, f"gas_seg_on{i}"): -(gas_mw_pts[i] - gas_mw_pts[i-1])}, -np.inf, 0)
+                add({idx(t, f"gas_seg_on{i}"): 1,
+                     idx(t, "u" if i == 1 else f"gas_seg_on{i-1}"): -1}, -np.inf, 0)
+            add(row, 0, 0)
+            if t > 0:  # gas ramp + start detection
+                ramp = gas_cap_mw * p["gas_ramp_pct_h"] / 100
+                add({idx(t, "gas"): 1, idx(t - 1, "gas"): -1}, -np.inf, ramp)
+                add({idx(t, "gas"): -1, idx(t - 1, "gas"): 1}, -np.inf, ramp)
+                add({idx(t, "gas_start"): 1, idx(t, "u"): -1, idx(t - 1, "u"): 1}, 0, np.inf)
+            _min_up_down(add, idx, t, "u", "gas_start", p["gas_min_up_h"], p["gas_min_down_h"])
+        if minlp and has_elec and not zeeland_h2:
+            # nonlinear H2 production curve outside Zeeland supply model
+            load_row = {idx(t, "elec"): 1, idx(t, "elec_on"): -elec_min_mw}
+            kg_row = {idx(t, "h2_prod_kg"): 1, idx(t, "elec_on"): -curve_kg[0]}
+            for i in range(1, len(curve_mw)):
+                load_row[idx(t, f"elec_seg{i}")] = -1
+                kg_row[idx(t, f"elec_seg{i}")] = -(curve_kg[i] - curve_kg[i-1]) / (curve_mw[i] - curve_mw[i-1])
+                add({idx(t, f"elec_seg{i}"): 1,
+                     idx(t, f"elec_seg_on{i}"): -(curve_mw[i] - curve_mw[i-1])}, -np.inf, 0)
+                add({idx(t, f"elec_seg_on{i}"): 1,
+                     idx(t, "elec_on" if i == 1 else f"elec_seg_on{i-1}"): -1}, -np.inf, 0)
+            add(load_row, 0, 0); add(kg_row, 0, 0)
+            if t > 0:
+                add({idx(t, "elec_start"): 1, idx(t, "elec_on"): -1,
+                     idx(t - 1, "elec_on"): 1}, 0, np.inf)
+            _min_up_down(add, idx, t, "elec_on", "elec_start",
+                         p["elec_min_up_h"], p["elec_min_down_h"])
+        if zeeland_h2:
             # continuous H2 delivery obligation
             add({idx(t, "h2_delivered_kg"): 1, idx(t, "h2_shortfall_kg"): 1},
                 h2_demand_kg_h, h2_demand_kg_h)
@@ -169,7 +249,7 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
                     row = {idx(t, "elec_start"): -up_h}
                     for k in range(up_h): row[idx(t + k, "elec_on")] = 1
                     add(row, 0, np.inf)
-                if t > 0 and t + down_h <= HOURS:
+                if down_h > 1 and t > 0 and t + down_h <= HOURS:
                     row = {idx(t - 1, "elec_on"): -down_h, idx(t, "elec_on"): down_h}
                     for k in range(down_h):
                         row[idx(t + k, "elec_on")] = row.get(idx(t + k, "elec_on"), 0) - 1
@@ -195,31 +275,36 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
         ub[idx(t, "export")] = cl["grid_cap"]
         ub[idx(t, "unserved")] = demand[t]
         ub[idx(t, "u")] = 1
-        if zeeland_dispatch:
-            ub[idx(t, "elec_on")] = 1; ub[idx(t, "batt_charge_on")] = 1
+        ub[idx(t, "elec_on")] = 1; ub[idx(t, "batt_charge_on")] = 1
+        ub[idx(t, "gas_start")] = 1; ub[idx(t, "elec_start")] = 1
+        if zeeland_h2:
             ub[idx(t, "h2_storage_kg")] = p["h2_storage_t"] * 1000
             ub[idx(t, "h2_delivered_kg")] = h2_demand_kg_h
             ub[idx(t, "h2_shortfall_kg")] = h2_demand_kg_h
-            if zeeland_minlp:
-                ub[idx(t, "elec_start")] = 1
-                for i in range(1, len(curve_mw)): ub[idx(t, f"elec_seg_on{i}")] = 1
+        if minlp and has_elec:
+            for i in range(1, len(curve_mw)): ub[idx(t, f"elec_seg_on{i}")] = 1
+        if minlp and has_gas:
+            for i in range(1, len(gas_mw_pts)): ub[idx(t, f"gas_seg_on{i}")] = 1
     integrality = np.zeros(n)
-    if algorithm != "lp_relaxation":
+    if algorithm != "lp":  # LP relaxes every binary
+        # only binaries for equipment this cluster actually has
+        binary_vars = (["u", "gas_start"] if has_gas else []) + \
+            (["elec_on", "elec_start"] if has_elec else []) + \
+            (["batt_charge_on"] if has_bess and ancillary > 0 else [])
+        if minlp and has_elec:
+            binary_vars += [f"elec_seg_on{i}" for i in range(1, len(curve_mw))]
+        if minlp and has_gas:
+            binary_vars += [f"gas_seg_on{i}" for i in range(1, len(gas_mw_pts))]
         for t in range(HOURS):
-            integrality[idx(t, "u")] = 1
-            if zeeland_dispatch:
-                integrality[idx(t, "elec_on")] = 1
-                integrality[idx(t, "batt_charge_on")] = 1
-            if zeeland_minlp:
-                integrality[idx(t, "elec_start")] = 1
-                for i in range(1, len(curve_mw)): integrality[idx(t, f"elec_seg_on{i}")] = 1
+            for v in binary_vars:
+                integrality[idx(t, v)] = 1
 
-    A = sparse.vstack(rows).tocsc()
+    A = sparse.coo_matrix((_vals, (_rows, _cols)), shape=(len(lo_b), n)).tocsc()
     res = milp(c, integrality=integrality, bounds=Bounds(lb, ub),
                constraints=LinearConstraint(A, lo_b, hi_b),
-               options={"time_limit": 60, "mip_rel_gap": 0.005})
-    if not res.success:
-        raise RuntimeError(f"MILP failed: {res.message}")
+               options={"time_limit": 60, "mip_rel_gap": 0.03})
+    if res.x is None:
+        raise RuntimeError(f"{algorithm.upper()} failed: {res.message}")
     x = res.x
     caps = {CAP[i]: float(x[i]) for i in range(6)}
     series = {v: np.array([x[idx(t, v)] for t in range(HOURS)]) for v in VAR}
@@ -233,18 +318,20 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
         if series["export"].sum() > 0 else float("nan")
     ppa_share = p["ppa_share"] / 100
     rev_export = export_mwh * (ppa_share * p["ppa_price"] + (1 - ppa_share) * (capture if capture == capture else 0))
-    h2_delivered_kg = annual(series["h2_delivered_kg"]) if zeeland_dispatch else elec_mwh * 20
-    h2_shortfall_kg = annual(series["h2_shortfall_kg"]) if zeeland_dispatch else 0.0
+    h2_delivered_kg = annual(series["h2_delivered_kg"]) if zeeland_h2 else elec_mwh * kg_per_mwh
+    h2_shortfall_kg = annual(series["h2_shortfall_kg"]) if zeeland_h2 else 0.0
     revenue = (rev_export + served * p["ppa_price"]
-               + (h2_delivered_kg * p["h2_price"] if zeeland_dispatch else elec_mwh * h2_value)
+               + (h2_delivered_kg * p["h2_price"] if zeeland_h2 else elec_mwh * h2_value)
                + annual(series["reserve"]) * ancillary) / 1e6          # EUR m
     fuel_carbon = annual(series["gas"]) * gas_unit_cost / 1e6 + (annual(series["wind_use"]) * cl.get("power_transfer_price", 0) / 1e6 if "wind" in cl.get("capex_excluded", []) else 0)
-    if zeeland_dispatch:
-        fuel_carbon += (h2_shortfall_kg * p["h2_shortfall_penalty"]
-                        + (annual(series["charge"]) + annual(series["discharge"]))
-                        * p["bess_degradation"] / 2
-                        + (annual(series["elec_start"]) * p["elec_start_cost"]
-                           + elec_mwh * p["elec_degradation"] if zeeland_minlp else 0)) / 1e6
+    fuel_carbon += ((annual(series["charge"]) + annual(series["discharge"]))
+                    * p["bess_degradation"] / 2) / 1e6
+    if zeeland_h2:
+        fuel_carbon += h2_shortfall_kg * p["h2_shortfall_penalty"] / 1e6
+    if minlp:
+        fuel_carbon += (annual(series["elec_start"]) * p["elec_start_cost"]
+                        + annual(series["gas_start"]) * p["gas_start_cost"]
+                        + elec_mwh * p["elec_degradation"]) / 1e6
     capex = sum(caps[CAP[i]] * p[CAPEX_KEYS[i]] for i in range(6) if CAP[i] not in cl.get("capex_excluded", []))       # EUR m
     opex = capex * p["opex_pct"] / 100
     ebitda = revenue - fuel_carbon - opex
@@ -283,7 +370,7 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
             export_twh=round(export_mwh / 1e6, 3), firm_served_twh=round(served / 1e6, 3),
             firmness_pct=round(100 * served / annual(demand), 1) if demand.sum() else None,
             electrolyser_twh=round(elec_mwh / 1e6, 3),
-            h2_kt=round((h2_delivered_kg if zeeland_dispatch else elec_mwh * 20) / 1e6, 1),
+            h2_kt=round(h2_delivered_kg / 1e6, 1),
             gas_twh=round(annual(series["gas"]) / 1e6, 3),
             battery_cycles=round(annual(series["discharge"]) / caps["bess_mwh"], 0) if caps["bess_mwh"] else 0,
             capture_price_eur_mwh=round(capture, 1) if capture == capture else None,
@@ -302,7 +389,22 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
                           for v in ["pv_use", "wind_use", "gas", "charge", "discharge", "export", "elec"]},
         assumptions="Synthetic profiles/prices; report capacities where named; capex/finance are editable screening assumptions.",
     )
-    if zeeland_dispatch:
+    out["annual"]["ancillary_reserve_mwh"] = round(annual(series["reserve"]), 0)
+    if minlp and has_gas:
+        out["annual"]["gas_starts"] = round(annual(series["gas_start"]), 0)
+    if minlp and has_elec:
+        out["annual"]["electrolyser_starts"] = round(annual(series["elec_start"]), 0)
+        if "h2_prod_kg" in series:
+            out["annual"]["electrolyser_sec_kwh_kg"] = round(
+                elec_mwh * 1000 / max(annual(series["h2_prod_kg"]), 1), 1)
+    out["solver"] = (
+        "LP relaxation (HiGHS): fractional commitment, optimistic bound; "
+        "288 representative hours weighted to 8,760" if algorithm == "lp" else
+        "MINLP (HiGHS): nonlinear part-load efficiency curves, start costs, "
+        "min up/down times; 288 representative hours weighted to 8,760" if minlp else
+        "MILP (HiGHS): integer commitment, linear equipment curves; "
+        "288 representative hours weighted to 8,760")
+    if zeeland_h2:
         avg_elec = float(series["elec"].mean())
         out["annual"].update(
             h2_produced_kt=round((annual(series["h2_prod_kg"]) if zeeland_minlp else elec_mwh * kg_per_mwh) / 1e6, 1),
@@ -316,17 +418,6 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
         )
         out["dispatch_avg_day"]["h2_storage_t"] = [
             round(float(series["h2_storage_kg"][h::24].mean()) / 1000, 1) for h in range(24)]
-        if zeeland_minlp:
-            out["annual"].update(
-                electrolyser_starts=round(annual(series["elec_start"]), 0),
-                electrolyser_sec_kwh_kg=round(elec_mwh * 1000 / max(annual(series["h2_prod_kg"]), 1), 1))
-        out["solver"] = ("MINLP dispatch (HiGHS): nonlinear electrolyser efficiency curve "
-                         "(ordered segments), start-up cost, min up/down times, H2 storage "
-                         "+ 30 kt/yr supply obligation; 288 representative hours weighted to 8,760"
-                         if zeeland_minlp else
-                         "MILP dispatch (HiGHS): electrolyser commitment/min-load/ramp, "
-                         "H2 storage + 30 kt/yr supply obligation, battery + ancillary "
-                         "reserve; 288 representative hours weighted to 8,760")
     if model == "ems_performance":
         # forecast (design expectation) vs a derated actual year: KPI decomposition
         out["kpi_deviation"] = dict(

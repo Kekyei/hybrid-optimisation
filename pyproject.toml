@@ -9,12 +9,6 @@ description = "Hybrid renewable energy techno-economic optimisation: sizing, dis
 requires-python = ">=3.10"
 dependencies = ["numpy", "scipy"]
 
-[project.optional-dependencies]
-# Exact LP/MILP/QP/MIQP/QCP/MIQCP/SOCP/MISOCP/Bilinear backend.
-# Needs a Gurobi licence for full-size models (free academic licence for
-# students/faculty; the bundled size-limited licence only fits tiny models).
-gurobi = ["gurobipy"]
-
 
 [project.scripts]
 hybrid-optimisation = "hybrid_optimisation.cli:main"

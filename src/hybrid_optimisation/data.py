@@ -61,37 +61,28 @@ DEFAULTS = dict(
     bess_degradation=4.0,
     elec_start_cost=2000.0, elec_min_up_h=4.0, elec_min_down_h=2.0,
     elec_degradation=2.0,
+    # Firm/site demand: 0 means "use the cluster report value"
+    # (Ascenty 110 MW 24/7, Rio Cullen site demand). Editable in the UI,
+    # where the cluster value is shown.
+    firm_demand_mw=0.0,
+    # Gas backup (Rio Cullen fuel-gas turbines): literature-typical
+    # commitment parameters, labelled assumptions, all editable.
+    gas_min_load_pct=35.0, gas_ramp_pct_h=50.0, gas_start_cost=500.0,
+    gas_min_up_h=2.0, gas_min_down_h=1.0,
 )
 CAPEX_KEYS = ["capex_pv_m", "capex_wind_m", "capex_bess_mw_m", "capex_bess_mwh_m",
               "capex_gas_m", "capex_electrolyser_m"]  # EUR m per MW (BESS energy: per MWh)
 
+# Three formulations of the same physical model. LP relaxes every binary
+# (optimistic bound), MILP keeps binaries with linear equipment curves,
+# MINLP adds curved part-load efficiency, start costs and min up/down times.
 ALGORITHMS = {
-    "milp": "MILP exact (linearised) — branch-and-cut, proven optimal for the linear model",
-    "milp_pwl": "MILP piecewise-linear — convex segments approximate curved equipment costs",
-    "lp_relaxation": "LP — linear programming relaxation, no integer commitment, fast optimistic bound",
-    "qp": "QP — convex quadratic programming, degradation/risk penalty in objective (screening DE)",
-    "miqp": "MIQP — integer modules + quadratic degradation objective (screening DE)",
-    "qcp": "QCP — quadratically constrained, export-variance cap (screening DE penalty)",
-    "miqcp": "MIQCP — integer modules + quadratic export-variance constraint (screening DE penalty)",
-    "socp": "SOCP — second-order cone, ||export deviation||2 cap (screening DE penalty)",
-    "misocp": "MISOCP — integer modules + second-order cone export cap (screening DE penalty)",
-    "bilinear": "Bilinear — non-convex capacity x export cannibalisation product (screening DE)",
-    "metaheuristic_ga": "Metaheuristic — genetic algorithm sizing search, heuristic dispatch",
-    "minlp": "MINLP-style nonlinear — differential evolution, curved part-load physics, integer modules",
-    "greedy": "Greedy EMS heuristic — rule-based dispatch of the report design, no search",
+    "lp": "LP — linear relaxation, fractional commitment, optimistic bound",
+    "milp": "MILP — integer commitment, linear equipment curves, proven optimal for the linear model",
+    "minlp": "MINLP — nonlinear part-load efficiency curves, start costs, min up/down times",
 }
 ALGORITHM_NOTES = {
-    "milp": "Straight-line equipment curves; gas on/off is integer. Fast and proven optimal — for the simplified model, not reality.",
-    "milp_pwl": "Gas fuel cost split into 3 convex segments (marginal cost rises with output), the standard bridge from MILP toward nonlinear physics while keeping a proven optimum.",
-    "lp_relaxation": "Gas units can run at fractional commitment. Quickest solve; result is an optimistic bound no real plant can beat.",
-    "qp": "Convex quadratic objective: NPV minus a battery-throughput degradation penalty (charge^2 + discharge^2). Solved at screening grade by differential evolution on the open stack (HiGHS covers LP/MILP; no QP/conic solver bundled).",
-    "miqp": "QP degradation objective plus integer equipment modules (battery/gas/electrolyser snap to module sizes). Screening DE on the open stack.",
-    "qcp": "Linear NPV objective with a convex quadratic constraint capping export variance around a target profile. Screening enforces it as a DE penalty.",
-    "miqcp": "QCP export-variance constraint plus integer modules. Screening DE penalty on the open stack.",
-    "socp": "Second-order cone constraint ||export - target||2 <= cap: limits how spiky grid export can be, the same cone family as branch-flow AC-OPF relaxations. Screening DE penalty on the open stack.",
-    "misocp": "SOCP export cone plus integer modules. Screening DE penalty on the open stack.",
-    "bilinear": "Non-convex product term: cannibalisation cost grows with renewable capacity x exported energy, so capture price falls as you build more. Screening DE on the open stack; exact bilinear solving would use McCormick envelopes / spatial branch-and-bound.",
-    "metaheuristic_ga": "Evolutionary search over capacities with rule-based dispatch. No optimality proof; useful when the model is too nonlinear or discrete for MILP.",
-    "minlp": "Curved physics: gas efficiency falls at part load, electrolyser kg/MWh peaks near 60% load, battery efficiency varies with C-rate; gas/electrolyser sizes snap to integer modules. Most realistic here, slowest, no optimality proof.",
-    "greedy": "Fixed priority rules like a simple EMS. Baseline to judge how much optimisation itself is worth.",
+    "lp": "Units can run at fractional commitment. Quickest solve; an optimistic bound no real plant can beat. Compare MILP against it to price the integer decisions.",
+    "milp": "Straight-line equipment curves; on/off, battery charge/discharge and electrolyser commitment are integer. Proven optimal — for the simplified linear model, not reality.",
+    "minlp": "Curved physics: electrolyser kg/MWh peaks near 60% load, gas fuel cost per MWh rises at part load; start-up costs and minimum up/down times apply. Most representative here.",
 }

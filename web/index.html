@@ -243,8 +243,8 @@
     parameters relevant to that model and cluster; use <b>Add</b> for a
     hypothesis parameter. A scenario multiplies your parameters inside the
     engine — the blue banner above Parameters shows by how much.</p>
-    <p>Live screening engine in your browser (HiGHS WASM for the MILP family;
-    genetic / MINLP-style / greedy in JS), ported formula-for-formula from
+    <p>Live engine in your browser (HiGHS WASM; LP, MILP and MINLP
+    formulations of one physical model), ported formula-for-formula from
     the Python package in this repo. 288 representative hours weighted to
     8,760. Profiles and prices are synthetic; asset names/capacities come
     from TotalEnergies' Sustainability &amp; Climate 2026 Progress Report.</p>
@@ -253,7 +253,7 @@
     <p class="gloss-count" id="gloss-count"></p>
     <dl class="gloss" id="gloss">
       <section class="gloss-letter" data-letter="A"><h3>A</h3>
-        <div class="gloss-entry"><dt>Algorithm</dt><dd>The maths method used to find the best answer. You choose it in the Algorithm dropdown — MILP, Genetic, MINLP and the others below.</dd></div>
+        <div class="gloss-entry"><dt>Algorithm</dt><dd>The maths method used to find the best answer. You choose it in the Algorithm dropdown — LP, MILP or MINLP.</dd></div>
         <div class="gloss-entry"><dt>Ancillary</dt><dd>Extra services that help keep the grid stable, like standing ready to supply power at short notice. Batteries earn money from this, not just from selling energy.</dd></div>
         <div class="gloss-entry"><dt>Ancillary price <span class="gloss-meta">€/MW/h · default 9</span></dt><dd>What the grid pays a battery for each MW it keeps ready for one hour. At 9, keeping 1 MW ready all year earns about €79,000.</dd></div>
       </section>
@@ -261,7 +261,6 @@
         <div class="gloss-entry"><dt>Battery RTE <span class="gloss-meta">% · default 88</span></dt><dd>Round-trip efficiency: how much energy you get back from a battery. Store 100 MWh at 88% and you get 88 MWh back — 12 is lost as heat.</dd></div>
         <div class="gloss-entry"><dt>BESS capex MW <span class="gloss-meta">€m/MW · default 0.12</span></dt><dd>Build cost of battery power — how fast it can charge or discharge. A 100 MW battery costs 100 × 0.12 = €12m for the power part. BESS means battery energy storage system.</dd></div>
         <div class="gloss-entry"><dt>BESS capex MWh <span class="gloss-meta">€m/MWh · default 0.28</span></dt><dd>Build cost of battery energy — how much it can store, its tank size. A 200 MWh battery costs 200 × 0.28 = €56m for the storage part, on top of the power part.</dd></div>
-      <div class="gloss-entry"><dt>Bilinear</dt><dd>A model with a product of two decisions, like capacity × exported energy. Here it captures cannibalisation: build more solar and the price you capture falls. Non-convex; the browser uses a screening search.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="C"><h3>C</h3>
         <div class="gloss-entry"><dt>Capex</dt><dd>Capital expenditure: the one-time cost to build the plant, before it earns anything. Brzezinka&#x27;s capex is about €572m.</dd></div>
@@ -284,13 +283,13 @@
       </section>
       <section class="gloss-letter" data-letter="F"><h3>F</h3>
         <div class="gloss-entry"><dt>Firmness <span class="gloss-meta">%</span></dt><dd>For plants that promise steady power around the clock: the share of that promise actually delivered. 96.9% firm means the promise was kept 96.9% of the time.</dd></div>
+        <div class="gloss-entry"><dt>Firm demand <span class="gloss-meta">MW</span></dt><dd>Power that must be supplied every hour: Ascenty data centre 110 MW, Rio Cullen site demand. Shortfall is penalised.</dd></div>
+        <div class="gloss-entry"><dt>Gas min load / ramp / start <span class="gloss-meta">% · %/h · €</span></dt><dd>Rio Cullen fuel-gas backup rules: lowest stable load, fastest load change, cost per start. MINLP also adds min up/down times.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="G"><h3>G</h3>
         <div class="gloss-entry"><dt>Gas capex <span class="gloss-meta">€m/MW · default 0.90</span></dt><dd>Build cost per MW of gas plant. A 10 MW gas unit costs 10 × 0.90 = €9m to build, before fuel.</dd></div>
         <div class="gloss-entry"><dt>Gas cost <span class="gloss-meta">€/MWh · default 58</span></dt><dd>The price of the gas fuel itself, per MWh burned. Every hour a gas plant runs, it pays this plus the carbon cost.</dd></div>
         <div class="gloss-entry"><dt>Gearing <span class="gloss-meta">% · default 65</span></dt><dd>The share of the build cost paid with borrowed money. 65% gearing on €100m capex means €65m loan and €35m of the owner&#x27;s own money.</dd></div>
-        <div class="gloss-entry"><dt>Genetic</dt><dd>An algorithm that breeds designs like evolution: keep the best, mix them, mutate a little, repeat. No proof the answer is the very best, but it handles messy problems MILP cannot.</dd></div>
-        <div class="gloss-entry"><dt>Greedy</dt><dd>The simplest algorithm: fixed priority rules, like a basic control system, with no searching for a better design. Use it as a baseline to see how much optimisation itself is worth.</dd></div>
         <div class="gloss-entry"><dt>Grid cap <span class="gloss-meta">MW · editable</span></dt><dd>The cable to the electricity grid and its maximum export flow, set in Design MW. Brzezinka&#x27;s solar, wind and battery share one connection — that shared limit is exactly why combining them works. Raise or lower it to test a bigger or smaller connection.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="H"><h3>H</h3>
@@ -318,9 +317,6 @@
         <div class="gloss-entry"><dt>MILP</dt><dd>Mixed-integer linear programming: exact maths with on/off decisions, solved to a proven best answer — for the simplified straight-line model, not for reality. The default algorithm.</dd></div>
         <div class="gloss-entry"><dt>MILP-PWL</dt><dd>MILP where curved costs are approximated by straight-line segments, like drawing a curve with a ruler in pieces. Still proven optimal, closer to real equipment behaviour.</dd></div>
         <div class="gloss-entry"><dt>MINLP</dt><dd>Maths with real curved physics: gas efficiency falls at part load, electrolyser output peaks near 60% load. Most realistic here, slowest, and no proof the answer is the very best.</dd></div>
-        <div class="gloss-entry"><dt>MIQCP</dt><dd>QCP plus integer decisions: quadratic export-variance cap and equipment bought in whole modules. Screening search in the browser.</dd></div>
-        <div class="gloss-entry"><dt>MIQP</dt><dd>QP plus integer decisions: quadratic battery-degradation cost and equipment in whole modules, like 10 MW battery blocks. Screening search in the browser.</dd></div>
-        <div class="gloss-entry"><dt>MISOCP</dt><dd>SOCP plus integer decisions: the export cone cap and equipment in whole modules. Screening search in the browser.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="N"><h3>N</h3>
         <div class="gloss-entry"><dt>NPV <span class="gloss-meta">€m</span></dt><dd>Net present value: value created after all costs, with future money shrunk to today&#x27;s worth. Positive means worth building. Brzezinka: +€135.4m.</dd></div>
@@ -336,13 +332,10 @@
         <div class="gloss-entry"><dt>PV capex <span class="gloss-meta">€m/MW · default 0.75</span></dt><dd>Build cost per MW of solar panels (PV means photovoltaic, turning light into electricity). 100 MW of solar costs 100 × 0.75 = €75m.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="Q"><h3>Q</h3>
-        <div class="gloss-entry"><dt>QCP</dt><dd>Quadratically constrained programming: linear goal, but a curved rule — here, export must not swing too far from a target profile, measured with squares. Screening penalty in the browser.</dd></div>
-        <div class="gloss-entry"><dt>QP</dt><dd>Quadratic programming: the goal itself curves. Here NPV is reduced by a battery-degradation cost that grows with the square of charge and discharge, so gentle cycling is cheap and hard cycling is expensive. Screening search in the browser.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="S"><h3>S</h3>
         <div class="gloss-entry"><dt>Scenario</dt><dd>A different possible future — high prices, cheap prices, expensive building — applied as multipliers on top of your parameters. A project that only works in the Base scenario is fragile.</dd></div>
         <div class="gloss-entry"><dt>Sizing</dt><dd>Choosing how big each part should be: MW of solar, wind, battery. The Design MW values are caps — it may build up to them, never above, and 0 excludes a technology. Report-committed MW shown with ≥ stays as a floor unless you edit below it. Prices and caps in, sizes out. The Sizing model answers &#x27;what should we build?&#x27;</dd></div>
-        <div class="gloss-entry"><dt>SOCP</dt><dd>Second-order cone programming: a cone-shaped rule, ||export − target|| ≤ cap, limiting how spiky grid export can be. The same maths family relaxes AC power flow in grid studies. Screening penalty in the browser.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="T"><h3>T</h3>
         <div class="gloss-entry"><dt>Tax <span class="gloss-meta">% · default 25</span></dt><dd>Tax on profit. Earn €100m profit at 25% tax and €25m goes to the government, €75m stays.</dd></div>
@@ -387,7 +380,8 @@
 <script type="module">
 import {solve, relevantParameters,
   addableParameters, PARAMETERS, DEFAULTS, DESIGN_FIELDS, reportDesign,
-  MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES} from "./engine.js?v=17";
+  MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES,
+  CLUSTER_PARAM_DEFAULTS} from "./engine.js?v=18";
 
 const MODEL_OPTS=[["sizing","Sizing"],["dispatch","Dispatch"],["investment","Investment"],
   ["battery_stacking","Battery"],["ppa_portfolio","PPA"],["ems_performance","EMS"]];
@@ -395,10 +389,7 @@ const CLUSTER_OPTS=[["brzezinka","Brzezinka"],["ascenty","Ascenty"],["zeeland","
   ["rio_cullen","Rio Cullen"],["centre_manche","Centre Manche"]];
 const SCENARIO_OPTS=[["base","Base"],["high_price","High price"],["cannibalisation","Cannibalisation"],
   ["capex_inflation","Capex +25%"],["low_resource","Low resource"],["fuel_carbon_stress","Fuel/carbon"]];
-const ALGO_OPTS=[["milp","MILP"],["milp_pwl","MILP-PWL"],["lp_relaxation","LP"],
-  ["qp","QP"],["miqp","MIQP"],["qcp","QCP"],["miqcp","MIQCP"],["socp","SOCP"],
-  ["misocp","MISOCP"],["bilinear","Bilinear"],
-  ["metaheuristic_ga","Genetic"],["minlp","MINLP"],["greedy","Greedy"]];
+const ALGO_OPTS=[["lp","LP"],["milp","MILP"],["minlp","MINLP"]];
 const $=id=>document.getElementById(id);
 let highs=null, lastResult=null;
 const added=new Set();       // hypothesis parameters added by user
@@ -408,6 +399,7 @@ let designValues=reportDesign("brzezinka"); // editable Design MW, report defaul
 function fill(id,items){$(id).innerHTML=items.map(([v,l])=>`<option value="${v}">${l}</option>`).join("");}
 fill("model",MODEL_OPTS); fill("cluster",CLUSTER_OPTS);
 fill("scenario",SCENARIO_OPTS); fill("algorithm",ALGO_OPTS);
+$("algorithm").value="milp";
 
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   if(b.dataset.tab==="algorithm"&&b.getAttribute("aria-selected")==="true") return;
@@ -721,7 +713,8 @@ $("run").onclick=()=>{
 };
 ["model","cluster","scenario","algorithm"].forEach(id=>$(id).addEventListener("change",()=>{
   if(id!=="algorithm") added.clear();
-  if(id==="cluster") designValues=reportDesign($("cluster").value);
+  if(id==="cluster"){ designValues=reportDesign($("cluster").value);
+    Object.assign(values,DEFAULTS,CLUSTER_PARAM_DEFAULTS[$("cluster").value]||{}); }
   renderParams();
   if(algoTabVisible()) algoResetOnRender=true;
   run();
@@ -778,78 +771,30 @@ function algoPseudocode(algo,v,sc,r){
     [0,`design_mw solar=${fmt(designValues.pv,1)} wind=${fmt(designValues.wind,1)} bess=${fmt(designValues.bess_mw,1)}/${fmt(designValues.bess_mwh,1)} grid=${fmt(designValues.grid_cap,1)} (${$("model").value==="sizing"?"caps":"exact"})`],
   ];
   const decisions={
-    milp:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
-          [1,`decide dispatch[h] for h in 288 representative hours`]],
-    milp_pwl:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
-          [1,`decide dispatch[h] for h in 288 representative hours`]],
-    lp_relaxation:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
-          [1,`decide dispatch[h] for h in 288 representative hours`]],
-    qp:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
-          [1,`decide dispatch[h] for h in 288 representative hours`]],
-    miqp:[[1,`decide capacities; battery/gas/elec in integer modules`],
-          [1,`decide dispatch[h] for h in 288 representative hours`]],
-    qcp:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
-          [1,`decide dispatch[h] and export[h] for h in 288 hours`]],
-    miqcp:[[1,`decide capacities in integer modules + dispatch[h]`],
-          [1,`decide export[h] for h in 288 representative hours`]],
-    socp:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
-          [1,`decide dispatch[h], export[h], deviation[h] = export - target`]],
-    misocp:[[1,`decide capacities in integer modules + dispatch[h]`],
-          [1,`decide deviation[h] = export[h] - target`]],
-    bilinear:[[1,`decide pv_mw, wind_mw, bess_mw, bess_mwh, gas_mw, elec_mw`],
-          [1,`decide capture_adj ≤ 0 (price erosion from building more)`]],
-    metaheuristic_ga:[[1,`population = 28 random designs (pv, wind, bess, gas, elec MW)`],
-          [1,`each design is dispatched hour by hour by rule`]],
-    minlp:[[1,`decide pv_mw, wind_mw, bess_mw, gas/elec in integer modules`],
-          [1,`decide dispatch[h] for h in 288 representative hours`]],
-    greedy:[[1,`fixed Design MW values — capacities are given, not decided`],
-          [1,`decide dispatch[h] for h in 288 representative hours`]],
+    lp:[[1,`decide capacities + dispatch[h], commitment fractional`],
+        [1,`288 representative hours, weighted to 8,760`]],
+    milp:[[1,`decide capacities + dispatch[h], commitment integer`],
+          [1,`288 representative hours, weighted to 8,760`]],
+    minlp:[[1,`decide capacities + dispatch[h], commitment integer`],
+           [1,`efficiency curve segment chosen each hour`]],
   };
   const rules=[
     [2,`export[h] ≤ grid cap ${fmt(designValues.grid_cap,1)} MW`],
     [2,`soc[h+1] = soc[h] + charge×${fmt(v.bess_rte/100,2)} − discharge/${fmt(v.bess_rte/100,2)}`],
   ];
   const algoRules={
-    milp:[[2,`gas_on[h] ∈ {0,1}  ← integer commitment`]],
-    milp_pwl:[[2,`gas fuel cost = 3 convex segments (cost rises with output)`]],
-    lp_relaxation:[[2,`gas_on[h] ∈ [0,1]  ← fractional, no integers`]],
-    qp:[[2,`linear rules only — curve lives in the objective`]],
-    miqp:[[2,`battery 10 MW · gas 5 MW · electrolyser 10 MW modules`]],
-    qcp:[[2,`Σ (export[h] − target)² ≤ cap²  ← quadratic constraint`]],
-    miqcp:[[2,`Σ (export[h] − target)² ≤ cap² + integer modules`]],
-    socp:[[2,`||deviation||₂ ≤ cap  ← second-order cone`]],
-    misocp:[[2,`||deviation||₂ ≤ cap + integer modules`]],
-    bilinear:[[2,`capture_adj + β·(pv+wind) ≤ 0  ← cannibalisation coupling`]],
-    metaheuristic_ga:[[2,`designs outside capacity bounds are rejected`]],
-    minlp:[[2,`efficiency curves bend: gas/electrolyser part-load physics`]],
-    greedy:[[2,`each hour: renewables first, battery by price rule, export rest`]],
+    lp:[[2,`on[h] ∈ [0,1]  ← fractional, optimistic bound`]],
+    milp:[[2,`on[h] ∈ {0,1}  ← integer commitment, linear curves`]],
+    minlp:[[2,`efficiency bends with load; start cost; min up/down`]],
   };
   const objective=[
     [3,`capex = pv×${fmt(v.capex_pv_m*sc.capex,2)} + wind×${fmt(v.capex_wind_m*sc.capex,2)} + bess terms`],
     [3,`NPV = −capex + Σ cashflow[t] / (1+${fmt(v.wacc/100,2)})^t,  t=1..${fmt(v.life,0)}`],
   ];
   const algoObjective={
+    lp:[[3,`maximise NPV  →  LP optimum = optimistic bound`]],
     milp:[[3,`maximise NPV  →  HiGHS branch-and-cut, proven optimal`]],
-    milp_pwl:[[3,`maximise NPV  →  HiGHS branch-and-cut, proven optimal`]],
-    lp_relaxation:[[3,`maximise NPV  →  LP optimum = optimistic bound`]],
-    qp:[[3,`maximise NPV − degradation·Σ(charge² + discharge²)`],
-          [3,`screening DE in browser`]],
-    miqp:[[3,`maximise NPV − degradation·Σ(charge² + discharge²)`],
-          [3,`screening DE in browser`]],
-    qcp:[[3,`maximise NPV subject to export-variance cap`],
-          [3,`penalty λ·max(0, Σ(export−target)² − cap) in screening search`]],
-    miqcp:[[3,`maximise NPV subject to variance cap + modules`],
-          [3,`penalty λ·max(0, Σ(export−target)² − cap) + module snap`]],
-    socp:[[3,`maximise NPV subject to export cone cap`],
-          [3,`penalty λ·max(0, ||deviation||₂ − cap) in screening search`]],
-    misocp:[[3,`maximise NPV subject to cone cap + modules`],
-          [3,`penalty λ·max(0, ||deviation||₂ − cap) + module snap`]],
-    bilinear:[[3,`maximise NPV + Σ capture_adj × export[h] × price[h]`],
-          [3,`non-convex product · screening DE`]],
-    metaheuristic_ga:[[3,`score each design by NPV (fitness)`],
-          [3,`select best → crossover → mutate → repeat 20 generations`]],
-    minlp:[[3,`differential evolution search — best NPV wins, no proof`]],
-    greedy:[[3,`evaluate NPV of the fixed design — no search`]],
+    minlp:[[3,`maximise NPV with curved physics  →  HiGHS segments`]],
   };
   const answer=[
     [4,`return PV ${fmt(d.pv,0)} · Wind ${fmt(d.wind,0)} · BESS ${fmt(d.bess_mw,0)} MW`],
@@ -1051,7 +996,7 @@ import("https://cdn.jsdelivr.net/npm/highs@1.16.1/build/highs.mjs")
   .then(m=>m.default())
   .then(h=>{ highs=h; run(); })
   .catch(e=>{ $("status").textContent=
-    "HiGHS solver failed to load ("+e.message+"); Genetic/MINLP/Greedy still run."; run(); });
+    "HiGHS solver failed to load ("+e.message+"); LP/MILP/MINLP need the solver."; run(); });
 </script>
 </body>
 </html>

@@ -40,6 +40,12 @@ PARAMETERS = {
     "elec_min_up_h": ("Electrolyser min up time", "h", "Hydrogen"),
     "elec_min_down_h": ("Electrolyser min down time", "h", "Hydrogen"),
     "elec_degradation": ("Electrolyser degradation", "EUR/MWh", "Hydrogen"),
+    "firm_demand_mw": ("Firm demand", "MW", "Demand"),
+    "gas_min_load_pct": ("Gas min load", "%", "Gas"),
+    "gas_ramp_pct_h": ("Gas ramp", "%/h", "Gas"),
+    "gas_start_cost": ("Gas start cost", "EUR/start", "Gas"),
+    "gas_min_up_h": ("Gas min up time", "h", "Gas"),
+    "gas_min_down_h": ("Gas min down time", "h", "Gas"),
 }
 assert set(PARAMETERS) == set(DEFAULTS), "schema must cover every default parameter"
 
@@ -69,19 +75,34 @@ def relevant_parameters(model="sizing", cluster_key="brzezinka", algorithm="milp
         if can["electrolyser"]: show.append("h2_price")
         if can["bess_mw"]: show.append("ancillary_price")
         if can["gas"] and has["gas"]: show += ["gas_cost", "carbon_cost"]
-        if can["bess_mw"]: show.append("bess_rte")
-    elif model == "dispatch":
-        # plant is fixed: operating parameters only
+        if can["bess_mw"]: show += ["bess_rte", "bess_degradation"]
+        if firm: show += ["firm_demand_mw", "unserved_penalty"]
         if cluster_key == "zeeland":
+            show += ["h2_target_kt", "h2_storage_t", "elec_sec_kwh_kg"]
+    elif model == "dispatch":
+        # Representative operating inputs per cluster, from the report:
+        # Brzezinka solar+battery one grid connection (ancillary/arbitrage);
+        # Ascenty 110 MW firm 24/7 PPA; Zeeland 30 kt/yr H2 supply;
+        # Rio Cullen off-grid site demand + fuel-gas backup;
+        # Centre Manche offshore wind PPA export.
+        if cluster_key == "brzezinka":
+            show += ["ancillary_price", "bess_rte", "bess_degradation"]
+        elif cluster_key == "ascenty":
+            show += ["firm_demand_mw", "ppa_price", "unserved_penalty",
+                     "ancillary_price", "bess_rte", "bess_degradation"]
+        elif cluster_key == "zeeland":
             show += ["h2_price", "h2_target_kt", "h2_storage_t",
                      "elec_min_load_pct", "elec_ramp_mw_h", "elec_sec_kwh_kg",
-                     "h2_shortfall_penalty", "ancillary_price", "bess_degradation",
-                     "elec_start_cost", "elec_min_up_h", "elec_min_down_h",
-                     "elec_degradation"]
-        elif has["electrolyser"]: show.append("h2_price")
-        if has["gas"]: show += ["gas_cost", "carbon_cost"]
-        if firm: show.append("unserved_penalty")
-        if has["bess_mw"]: show.append("bess_rte")
+                     "h2_shortfall_penalty", "ancillary_price", "bess_rte",
+                     "bess_degradation", "elec_start_cost", "elec_min_up_h",
+                     "elec_min_down_h", "elec_degradation"]
+        elif cluster_key == "rio_cullen":
+            show += ["firm_demand_mw", "unserved_penalty", "gas_cost",
+                     "carbon_cost", "gas_min_load_pct", "gas_ramp_pct_h",
+                     "gas_start_cost", "gas_min_up_h", "gas_min_down_h",
+                     "bess_rte", "bess_degradation"]
+        elif cluster_key == "centre_manche":
+            show += ["ppa_price", "ppa_share"]
     elif model == "investment":
         show += ["opex_pct", "wacc", "life", "tax", "gearing",
                  "debt_rate", "debt_tenor", "ppa_price", "ppa_share"]
@@ -90,12 +111,12 @@ def relevant_parameters(model="sizing", cluster_key="brzezinka", algorithm="milp
     elif model == "battery_stacking":
         if has["bess_mw"] or can["bess_mw"]:
             show += ["capex_bess_mw_m", "capex_bess_mwh_m",
-                     "ancillary_price", "bess_rte"]
+                     "ancillary_price", "bess_rte", "bess_degradation"]
     elif model == "ppa_portfolio":
         show += ["ppa_price", "ppa_share"]
-        if firm: show.append("unserved_penalty")
+        if firm: show += ["firm_demand_mw", "unserved_penalty"]
     elif model == "ems_performance":
-        if has["bess_mw"]: show.append("bess_rte")
+        if has["bess_mw"]: show += ["bess_rte", "bess_degradation"]
     # de-duplicate, keep schema order
     return [k for k in PARAMETERS if k in show]
 
