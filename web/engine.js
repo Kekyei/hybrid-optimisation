@@ -33,12 +33,10 @@ export const CLUSTERS = {
 };
 
 export const MODELS = {
-  sizing:"1 · Design & sizing — optimal capacities for investment decisions",
-  dispatch:"2 · Operational dispatch — MILP hourly operation, fixed design",
+  dispatch:"1 · Operational dispatch — MILP hourly operation, fixed design",
   investment:"3 · Techno-economics — project/equity NPV, IRR, LCOE, DSCR",
-  battery_stacking:"4 · Battery revenue stacking — arbitrage + ancillary reserve",
+  battery_stacking:"3 · Battery revenue stacking — arbitrage + ancillary reserve",
   ppa_portfolio:"5 · Portfolio & PPA valuation — capture price, firmness, shortfall",
-  ems_performance:"6 · EMS performance — forecast vs actual KPI deviations",
 };
 
 export const SCENARIOS = {
@@ -158,7 +156,7 @@ export const PARAMETERS = {
   gas_min_down_h:["Gas min down time","h","Gas"],
 };
 
-export function relevantParameters(model="sizing", clusterKey="brzezinka", design=null) {
+export function relevantParameters(model="dispatch", clusterKey="brzezinka", design=null) {
   const cl = CLUSTERS[clusterKey];
   const can = {}, has = {};
   for (const t of ["pv","wind","bess_mw","gas","electrolyser"]) {
@@ -169,20 +167,7 @@ export function relevantParameters(model="sizing", clusterKey="brzezinka", desig
   }
   const firm = cl.firm_block > 0;
   const show = [];
-  if (model === "sizing") {
-    if (can.pv) show.push("capex_pv_m");
-    if (can.wind) show.push("capex_wind_m");
-    if (can.bess_mw) show.push("capex_bess_mw_m","capex_bess_mwh_m");
-    if (can.gas) show.push("capex_gas_m");
-    if (can.electrolyser) show.push("capex_electrolyser_m");
-    show.push("opex_pct","wacc","life");
-    if (can.electrolyser) show.push("h2_price");
-    if (can.bess_mw) show.push("ancillary_price");
-    if (can.gas) show.push("gas_cost","carbon_cost");
-    if (can.bess_mw) show.push("bess_rte","bess_degradation");
-    if (firm) show.push("firm_demand_mw","unserved_penalty");
-    if (clusterKey==="zeeland") show.push("h2_target_kt","h2_storage_t","elec_sec_kwh_kg");
-  } else if (model === "dispatch") {
+  if (model === "dispatch") {
     // Representative operating inputs per cluster, from the report.
     if (clusterKey==="brzezinka") show.push("ancillary_price","bess_rte","bess_degradation");
     else if (clusterKey==="ascenty") show.push("firm_demand_mw","ppa_price",
@@ -205,8 +190,6 @@ export function relevantParameters(model="sizing", clusterKey="brzezinka", desig
   } else if (model === "ppa_portfolio") {
     show.push("ppa_price","ppa_share");
     if (firm) show.push("firm_demand_mw","unserved_penalty");
-  } else if (model === "ems_performance") {
-    if (has.bess_mw) show.push("bess_rte","bess_degradation");
   }
   return Object.keys(PARAMETERS).filter(k => show.includes(k));
 }
@@ -323,7 +306,7 @@ function prepare(model, clusterKey, scenarioKey, inputs) {
   return {p, cl, sc, pv_cf, wind_cf,
     price: rawPrice.map(v=>v*sc.price),
     demand: Array(HOURS).fill(p.firm_demand_mw>0?p.firm_demand_mw:cl.firm_block),
-    ancillary: (["battery_stacking","sizing","dispatch"].includes(model)&&
+    ancillary: (["battery_stacking","dispatch"].includes(model)&&
       ["brzezinka","ascenty","zeeland"].includes(clusterKey))
       ? 0.3*p.ancillary_price*sc.ancillary : 0,
     gasUnitCost: (p.gas_cost+p.carbon_cost)*sc.fuel_carbon};
@@ -334,7 +317,7 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
   if (!highs) throw new Error("HiGHS solver not loaded yet");
   const ctx=prepare(model,clusterKey,scenarioKey,inputs);
   const {p, cl, sc} = ctx;
-  const eta=Math.sqrt(p.bess_rte/100), sizing=model==="sizing";
+  const eta=Math.sqrt(p.bess_rte/100), sizing=false; // fixed report design, editable MW
   const ancillary=ctx.ancillary, gasUnitCost=ctx.gasUnitCost,
     h2Value=p.h2_price*1000/Math.max(p.elec_sec_kwh_kg,1);
   const VAR=["pv_use","wind_use","gas","charge","discharge","soc","export",
@@ -618,7 +601,7 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
       caps.bess_mwh,capture),
     finance_eur_m:fin,
     dispatch_avg_day:avgDay(series),
-    assumptions:"Synthetic profiles/prices; Design MW defaults to report capacities and is editable (caps in Sizing, exact design otherwise); capex/finance are editable screening assumptions.",
+    assumptions:"Synthetic profiles/prices; Design MW defaults to report capacities and is editable (exact fixed design); capex/finance are editable screening assumptions.",
     _cashflow:fin.annual_cashflow,
   };
   out.annual.ancillary_reserve_mwh=round(annual(series.reserve),0);
@@ -647,17 +630,11 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
       let s=0; for(let d=0;d<12;d++) s+=series.h2_storage_kg[d*24+h];
       return round(s/12/1000,1); });
   }
-  if (model==="ems_performance") out.kpi_deviation={
-    note:"Actual = -8% renewable yield, battery RTE 88%->82%, 4% extra downtime (assumed derates)",
-    renewable_yield_deviation_pct:-8.0, battery_rte_forecast_pct:p.bess_rte,
-    battery_rte_actual_pct:82.0, availability_deviation_pct:-4.0,
-    revenue_at_risk_eur_m:round(0.08*revenue,1),
-    diagnosis_order:["weather/resource","availability","curtailment/grid","battery losses","residual/model error"]};
   return out;
 }
 
 // ---- engine.py ----
-export function solve(model="sizing", clusterKey="brzezinka", scenarioKey="base",
+export function solve(model="dispatch", clusterKey="brzezinka", scenarioKey="base",
                       inputs=null, algorithm="milp", highs=null) {
   const start=performance.now();
   if (!["lp","milp","minlp"].includes(algorithm))
@@ -668,14 +645,6 @@ export function solve(model="sizing", clusterKey="brzezinka", scenarioKey="base"
   result.algorithm_label=ALGORITHMS[algorithm];
   result.algorithm_note=ALGORITHM_NOTES[algorithm];
   result.runtime_s=round((performance.now()-start)/1000,2);
-  if (model==="ems_performance" && !result.kpi_deviation) {
-    const rev=result.finance_eur_m.revenue;
-    result.kpi_deviation={
-      note:"Actual = -8% renewable yield, battery RTE 88%->82%, 4% extra downtime (assumed derates)",
-      renewable_yield_deviation_pct:-8.0, battery_rte_actual_pct:82.0,
-      availability_deviation_pct:-4.0, revenue_at_risk_eur_m:round(0.08*rev,1),
-      diagnosis_order:["weather/resource","availability","curtailment/grid","battery losses","residual/model error"]};
-  }
   // cash-flow series for chart: -capex year 0, flat annual CF, debt phase
   const p={...DEFAULTS,...(inputs||{})};
   const capex=result.finance_eur_m.capex, cf=result._cashflow;

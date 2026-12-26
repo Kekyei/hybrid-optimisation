@@ -4,7 +4,7 @@ from .algorithms import REGISTRY
 from .data import ALGORITHMS, ALGORITHM_NOTES
 
 
-def solve(model="sizing", cluster_key="brzezinka", scenario_key="base",
+def solve(model="dispatch", cluster_key="brzezinka", scenario_key="base",
           inputs=None, algorithm="milp"):
     """Solve one hypothesis/cluster/scenario with LP, MILP or MINLP (HiGHS)."""
     if algorithm not in REGISTRY:
@@ -16,18 +16,10 @@ def solve(model="sizing", cluster_key="brzezinka", scenario_key="base",
     result["algorithm_label"] = ALGORITHMS[algorithm]
     result["algorithm_note"] = ALGORITHM_NOTES[algorithm]
     result["runtime_s"] = round(time.time() - start, 2)
-    if model == "ems_performance" and "kpi_deviation" not in result:
-        rev = result["finance_eur_m"]["revenue"]
-        result["kpi_deviation"] = dict(
-            note="Actual = -8% renewable yield, battery RTE 88%->82%, 4% extra downtime (assumed derates)",
-            renewable_yield_deviation_pct=-8.0, battery_rte_actual_pct=82.0,
-            availability_deviation_pct=-4.0, revenue_at_risk_eur_m=round(0.08 * rev, 1),
-            diagnosis_order=["weather/resource", "availability", "curtailment/grid",
-                             "battery losses", "residual/model error"])
     return result
 
 
-def compare_algorithms(model="sizing", cluster_key="brzezinka",
+def compare_algorithms(model="dispatch", cluster_key="brzezinka",
                        scenario_key="base", inputs=None):
     rows = []
     for algorithm in REGISTRY:

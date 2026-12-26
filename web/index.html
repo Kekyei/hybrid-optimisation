@@ -218,7 +218,6 @@
 
 <section id="tab-results" hidden><div class="wide">
   <div class="card"><h2>Operation (annual)</h2><div id="annual"></div></div>
-  <div class="card" id="kpi-card" hidden><h2>EMS KPI deviation</h2><div id="kpi-dev"></div></div>
 </div></section>
 
 <section id="tab-compare" hidden><div class="wide">
@@ -235,11 +234,8 @@
     <p>Pick a <b>Model</b> (the question), a <b>Cluster</b> (the asset), a
     <b>Scenario</b> (the world) and an <b>Algorithm</b> (the maths), edit the
     parameters on the left, then <b>Run</b>. <b>Design MW</b> at the top of
-    Parameters starts at the report values and is fully editable: in
-    <b>Sizing</b> those values are caps the optimiser may build up to
-    (0 excludes a technology; a ≥ value is a report-committed floor, and
-    editing below it lowers the floor); in every other hypothesis they are the exact
-    fixed design. The left pane then shows only the
+    Parameters starts at the report values and is fully editable:
+    those values are the exact fixed design. The left pane then shows only the
     parameters relevant to that model and cluster; use <b>Add</b> for a
     hypothesis parameter. A scenario multiplies your parameters inside the
     engine — the blue banner above Parameters shows by how much.</p>
@@ -271,7 +267,7 @@
       <section class="gloss-letter" data-letter="D"><h3>D</h3>
         <div class="gloss-entry"><dt>Debt rate <span class="gloss-meta">% · default 5</span></dt><dd>The interest rate on the loan used to build the plant. Borrow €100m at 5% and you pay about €5m interest in the first year.</dd></div>
         <div class="gloss-entry"><dt>Debt tenor <span class="gloss-meta">years · default 15</span></dt><dd>How many years you have to repay the loan. Longer tenor means smaller yearly payments, but more interest paid in total.</dd></div>
-        <div class="gloss-entry"><dt>Design MW <span class="gloss-meta">MW / MWh · editable</span></dt><dd>The plant sizes at the top of Parameters — Solar, Wind, Battery, Battery energy, Gas, Electrolyser and Grid cap. They start at the selected cluster&#x27;s report values; change any of them and press Run. In Sizing they are caps: the optimiser may build up to each value, never above it, and 0 excludes that technology. A ≥ value next to a label is a report-committed floor (for example Brzezinka Solar ≥303); editing the cap below the floor lowers the floor to your value. In Dispatch, Investment, Battery, PPA and EMS they are the exact fixed design. Nothing is hidden in the backend.</dd></div>
+        <div class="gloss-entry"><dt>Design MW <span class="gloss-meta">MW / MWh · editable</span></dt><dd>The plant sizes at the top of Parameters — Solar, Wind, Battery, Battery energy, Gas, Electrolyser and Grid cap. They start at the selected cluster&#x27;s report values; change any of them and press Run. In every hypothesis they are the exact fixed design. Nothing is hidden in the backend.</dd></div>
         <div class="gloss-entry"><dt>Dispatch</dt><dd>Deciding how a fixed plant runs hour by hour: when to charge the battery, when to discharge, when to export. The plant size is exactly the Design MW values you set.</dd></div>
         <div class="gloss-entry"><dt>DSCR <span class="gloss-meta">×</span></dt><dd>Debt service coverage ratio: yearly cash flow divided by yearly loan payments. 1.69× means cash covers payments 1.69 times. Lenders usually want at least about 1.2×.</dd></div>
       </section>
@@ -335,7 +331,6 @@
       </section>
       <section class="gloss-letter" data-letter="S"><h3>S</h3>
         <div class="gloss-entry"><dt>Scenario</dt><dd>A different possible future — high prices, cheap prices, expensive building — applied as multipliers on top of your parameters. A project that only works in the Base scenario is fragile.</dd></div>
-        <div class="gloss-entry"><dt>Sizing</dt><dd>Choosing how big each part should be: MW of solar, wind, battery. The Design MW values are caps — it may build up to them, never above, and 0 excludes a technology. Report-committed MW shown with ≥ stays as a floor unless you edit below it. Prices and caps in, sizes out. The Sizing model answers &#x27;what should we build?&#x27;</dd></div>
       </section>
       <section class="gloss-letter" data-letter="T"><h3>T</h3>
         <div class="gloss-entry"><dt>Tax <span class="gloss-meta">% · default 25</span></dt><dd>Tax on profit. Earn €100m profit at 25% tax and €25m goes to the government, €75m stays.</dd></div>
@@ -381,10 +376,10 @@
 import {solve, relevantParameters,
   addableParameters, PARAMETERS, DEFAULTS, DESIGN_FIELDS, reportDesign,
   MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES,
-  CLUSTER_PARAM_DEFAULTS} from "./engine.js?v=18";
+  CLUSTER_PARAM_DEFAULTS} from "./engine.js?v=19";
 
-const MODEL_OPTS=[["sizing","Sizing"],["dispatch","Dispatch"],["investment","Investment"],
-  ["battery_stacking","Battery"],["ppa_portfolio","PPA"],["ems_performance","EMS"]];
+const MODEL_OPTS=[["dispatch","Dispatch"],["investment","Investment"],
+  ["battery_stacking","Battery"],["ppa_portfolio","PPA"]];
 const CLUSTER_OPTS=[["brzezinka","Brzezinka"],["ascenty","Ascenty"],["zeeland","Zeeland"],
   ["rio_cullen","Rio Cullen"],["centre_manche","Centre Manche"]];
 const SCENARIO_OPTS=[["base","Base"],["high_price","High price"],["cannibalisation","Cannibalisation"],
@@ -425,13 +420,11 @@ function renderParams(){
     ["Fuel/carbon",sc.fuel_carbon],["Ancillary",sc.ancillary]]
     .filter(([,v])=>v!==1).map(([k,v])=>`${k} ×${v}`).join(" · ");
   const scNote=mult?`<div class="scnote" title="Scenario multipliers applied on top of the parameter values below">Scenario: ${mult}</div>`:"";
-  const designNote=m==="sizing"
-    ? "Caps — optimiser builds up to these. ≥ = report floor. 0 excludes."
-    : "Exact fixed design for this hypothesis.";
+  const designNote="Exact fixed design for this hypothesis.";
   let designHtml=scNote+`<div class="group">Design MW</div>`+
     `<p class="design-note">${designNote}</p>`;
   for(const [k,label,unit] of DESIGN_FIELDS){
-    const floor=m==="sizing"?Math.min(CLUSTERS[c]["min_"+k]||0,designValues[k]):0;
+    const floor=0;
     const shownLabel=floor>0?`${label} ≥${floor}`:label;
     designHtml+=`<div class="param"><span title="${shownLabel}">${shownLabel}</span>
       <input type="number" step="any" min="0" data-design="${k}" value="${designValues[k]}" title="${label} (${unit})">
@@ -678,9 +671,6 @@ function render(r){
       ["Electrolyser utilisation",fmt(a.electrolyser_utilisation_pct,1)+"%"],
       ["H2 storage max",fmt(a.h2_storage_max_t,1)+" t"],
       ["Ancillary reserve",fmt(a.ancillary_reserve_mwh,0)+" MW·h"]]:[])]);
-  $("kpi-card").hidden=!r.kpi_deviation;
-  if(r.kpi_deviation) $("kpi-dev").innerHTML=table(
-    Object.entries(r.kpi_deviation).map(([k,v])=>[k,Array.isArray(v)?v.join(" → "):String(v)]));
   const ml=MODEL_OPTS.find(x=>x[0]===$("model").value)[1],
         cl=CLUSTER_OPTS.find(x=>x[0]===$("cluster").value)[1],
         sl=SCENARIO_OPTS.find(x=>x[0]===$("scenario").value)[1],
@@ -768,7 +758,7 @@ function algoPseudocode(algo,v,sc,r){
   const inputs=[
     [0,`capex_pv = ${fmt(v.capex_pv_m*sc.capex,2)} €m/MW · wind = ${fmt(v.capex_wind_m*sc.capex,2)}`],
     [0,`ancillary = ${fmt(v.ancillary_price*sc.ancillary,1)} €/MW/h · RTE = ${fmt(v.bess_rte,0)}% · WACC = ${fmt(v.wacc,0)}%`],
-    [0,`design_mw solar=${fmt(designValues.pv,1)} wind=${fmt(designValues.wind,1)} bess=${fmt(designValues.bess_mw,1)}/${fmt(designValues.bess_mwh,1)} grid=${fmt(designValues.grid_cap,1)} (${$("model").value==="sizing"?"caps":"exact"})`],
+    [0,`design_mw solar=${fmt(designValues.pv,1)} wind=${fmt(designValues.wind,1)} bess=${fmt(designValues.bess_mw,1)}/${fmt(designValues.bess_mwh,1)} grid=${fmt(designValues.grid_cap,1)} (exact)`],
   ];
   const decisions={
     lp:[[1,`decide capacities + dispatch[h], commitment fractional`],

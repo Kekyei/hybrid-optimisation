@@ -7,8 +7,7 @@ asset clusters and six hypotheses.
 
 **Live demo:** https://kekyei.github.io/hybrid-optimisation/
 
-**Hypotheses** — Sizing · Dispatch · Investment · Battery stacking ·
-PPA/portfolio · EMS performance
+**Hypotheses** — Dispatch · Investment · Battery stacking · PPA/portfolio
 **Clusters** — Brzezinka (PL) · Ascenty/Casa dos Ventos (BR) ·
 Zeeland/OranjeWind (NL) · Rio Cullen (AR) · Centre Manche 2 (FR)
 **Scenarios** — Base · High price · Cannibalisation · Capex +25% ·
@@ -31,8 +30,7 @@ export[h] + ancillary reserve[h] <= grid cap
 ```
 
 Objective: maximise operating profit (export + PPA/firm + H2 + ancillary
-revenue − fuel/carbon − degradation − shortfall penalties), with
-annualised capex charged in Sizing. Finance outputs: project/equity
+revenue − fuel/carbon − degradation − shortfall penalties), . Finance outputs: project/equity
 NPV and IRR, LCOE, DSCR, payback, capture price, curtailment, firmness,
 battery cycles, CO2.
 
@@ -48,8 +46,7 @@ MWh rises at part load (segment multipliers 1.45 / 1.10 / 0.95).
 ## Representative inputs per cluster (Dispatch)
 
 Inputs change with cluster + hypothesis; only relevant parameters show.
-Design MW defaults to the report design and is editable (caps in Sizing,
-exact fixed design otherwise). Nothing is hidden in the backend.
+Design MW defaults to the report design and is editable (exact fixed design). Nothing is hidden in the backend.
 
 | Cluster | Report anchor | Dispatch inputs shown |
 |---|---|---|

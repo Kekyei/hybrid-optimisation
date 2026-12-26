@@ -50,7 +50,7 @@ PARAMETERS = {
 assert set(PARAMETERS) == set(DEFAULTS), "schema must cover every default parameter"
 
 
-def relevant_parameters(model="sizing", cluster_key="brzezinka", algorithm="milp"):
+def relevant_parameters(model="dispatch", cluster_key="brzezinka", algorithm="milp"):
     """Ordered list of parameter keys to show by default for this selection.
 
     Strict per-model matrix, filtered by what the cluster actually has or
@@ -64,22 +64,7 @@ def relevant_parameters(model="sizing", cluster_key="brzezinka", algorithm="milp
     has = {tech: cl[tech] > 0 for tech in ("pv", "wind", "bess_mw", "gas", "electrolyser")}
     firm = cl["firm_block"] > 0
     show = []
-    if model == "sizing":
-        # capex only for technologies this cluster is deciding between
-        if can["pv"]: show.append("capex_pv_m")
-        if can["wind"]: show.append("capex_wind_m")
-        if can["bess_mw"]: show += ["capex_bess_mw_m", "capex_bess_mwh_m"]
-        if can["gas"] and has["gas"]: show.append("capex_gas_m")  # gas only where the cluster already has it
-        if can["electrolyser"]: show.append("capex_electrolyser_m")
-        show += ["opex_pct", "wacc", "life"]
-        if can["electrolyser"]: show.append("h2_price")
-        if can["bess_mw"]: show.append("ancillary_price")
-        if can["gas"] and has["gas"]: show += ["gas_cost", "carbon_cost"]
-        if can["bess_mw"]: show += ["bess_rte", "bess_degradation"]
-        if firm: show += ["firm_demand_mw", "unserved_penalty"]
-        if cluster_key == "zeeland":
-            show += ["h2_target_kt", "h2_storage_t", "elec_sec_kwh_kg"]
-    elif model == "dispatch":
+    if model == "dispatch":
         # Representative operating inputs per cluster, from the report:
         # Brzezinka solar+battery one grid connection (ancillary/arbitrage);
         # Ascenty 110 MW firm 24/7 PPA; Zeeland 30 kt/yr H2 supply;
@@ -115,13 +100,11 @@ def relevant_parameters(model="sizing", cluster_key="brzezinka", algorithm="milp
     elif model == "ppa_portfolio":
         show += ["ppa_price", "ppa_share"]
         if firm: show += ["firm_demand_mw", "unserved_penalty"]
-    elif model == "ems_performance":
-        if has["bess_mw"]: show += ["bess_rte", "bess_degradation"]
     # de-duplicate, keep schema order
     return [k for k in PARAMETERS if k in show]
 
 
-def addable_parameters(model="sizing", cluster_key="brzezinka", algorithm="milp",
+def addable_parameters(model="dispatch", cluster_key="brzezinka", algorithm="milp",
                        already_shown=()):
     """Hidden parameters the user can add for a hypothesis, short names only."""
     shown = set(relevant_parameters(model, cluster_key, algorithm)) | set(already_shown)

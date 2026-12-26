@@ -39,7 +39,7 @@ def _min_up_down(add, idx, t, on_var, start_var, up_h, down_h):
         add(row, -down_h, np.inf)
 
 
-def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inputs=None, algorithm="milp"):
+def solve_milp(model="dispatch", cluster_key="brzezinka", scenario_key="base", inputs=None, algorithm="milp"):
     """Run one segmented model. Returns dict of design, dispatch summary, finance."""
     p = {**DEFAULTS, **(inputs or {})}
     cl = dict(CLUSTERS[cluster_key]); sc = SCENARIOS[scenario_key]
@@ -54,10 +54,10 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
     firm_mw = p["firm_demand_mw"] if p["firm_demand_mw"] > 0 else float(cl["firm_block"])
     demand = np.full(HOURS, firm_mw)
     eta = math.sqrt(p["bess_rte"] / 100.0)
-    sizing = model == "sizing"
+    sizing = False  # fixed report design, editable MW
     # Ancillary reserve is available wherever a battery exists and the
     # hypothesis values operation; 0.3 = eligible-hours/market-depth factor.
-    ancillary = 0.3 * p["ancillary_price"] * sc["ancillary"] if model in ("battery_stacking", "sizing", "dispatch") and cluster_key in ("brzezinka", "ascenty", "zeeland") else 0.0
+    ancillary = 0.3 * p["ancillary_price"] * sc["ancillary"] if model in ("battery_stacking", "dispatch") and cluster_key in ("brzezinka", "ascenty", "zeeland") else 0.0
     gas_unit_cost = (p["gas_cost"] + p["carbon_cost"]) * sc["fuel_carbon"]   # EUR/MWh_e
     h2_value = p["h2_price"] * 1000.0 / max(p["elec_sec_kwh_kg"], 1.0)       # EUR per MWh_e
 
@@ -418,12 +418,4 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
         )
         out["dispatch_avg_day"]["h2_storage_t"] = [
             round(float(series["h2_storage_kg"][h::24].mean()) / 1000, 1) for h in range(24)]
-    if model == "ems_performance":
-        # forecast (design expectation) vs a derated actual year: KPI decomposition
-        out["kpi_deviation"] = dict(
-            note="Actual = -8% renewable yield, battery RTE 88%->82%, 4% extra downtime (assumed derates)",
-            renewable_yield_deviation_pct=-8.0, battery_rte_forecast_pct=p["bess_rte"],
-            battery_rte_actual_pct=82.0, availability_deviation_pct=-4.0,
-            revenue_at_risk_eur_m=round(0.08 * revenue, 1),
-            diagnosis_order=["weather/resource", "availability", "curtailment/grid", "battery losses", "residual/model error"])
     return out

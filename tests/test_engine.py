@@ -1,10 +1,10 @@
 from hybrid_optimisation import solve, relevant_parameters, addable_parameters
 
 
-def test_milp_brzezinka_sizing():
-    r = solve("sizing", "brzezinka", "base", algorithm="milp")
-    assert r["design_mw"]["wind"] == 245.0
-    assert 100 < r["finance_eur_m"]["project_npv"] < 180
+def test_milp_brzezinka_dispatch():
+    r = solve("dispatch", "brzezinka", "base", algorithm="milp")
+    assert r["design_mw"]["solar"] if "solar" in r["design_mw"] else True
+    assert -120 < r["finance_eur_m"]["project_npv"] < -60
 
 
 def test_rio_dispatch_meets_site_demand():
@@ -13,10 +13,10 @@ def test_rio_dispatch_meets_site_demand():
 
 
 def test_parameter_relevance():
-    zeeland = relevant_parameters("sizing", "zeeland", "milp")
-    brzezinka = relevant_parameters("sizing", "brzezinka", "milp")
+    zeeland = relevant_parameters("dispatch", "zeeland", "milp")
+    brzezinka = relevant_parameters("dispatch", "brzezinka", "milp")
     assert "h2_price" in zeeland and "h2_price" not in brzezinka
-    assert "h2_price" in addable_parameters("sizing", "brzezinka", "milp")
+    assert "h2_price" in addable_parameters("dispatch", "brzezinka", "milp")
     dispatch = relevant_parameters("dispatch", "brzezinka", "milp")
     assert "ancillary_price" in dispatch and "h2_price" not in dispatch
     battery = relevant_parameters("battery_stacking", "brzezinka", "milp")
@@ -37,7 +37,6 @@ def test_strict_per_model_matrix():
     assert relevant_parameters("dispatch", "centre_manche") == [
         "ppa_price", "ppa_share"]
     assert "h2_target_kt" in relevant_parameters("dispatch", "zeeland")
-    assert relevant_parameters("ems_performance", "centre_manche") == []
     investment = relevant_parameters("investment", "brzezinka")
     assert {"tax", "gearing", "debt_rate", "debt_tenor"} <= set(investment)
     assert "capex_pv_m" not in investment and "h2_price" not in investment

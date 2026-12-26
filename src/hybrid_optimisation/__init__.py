@@ -1,7 +1,7 @@
 """Hybrid energy techno-economic optimisation.
 
-Segmented by objective (sizing, dispatch, investment, battery stacking,
-PPA/portfolio, EMS performance) and by formulation (LP, MILP, MINLP).
+Segmented by objective (dispatch, investment, battery stacking,
+PPA/portfolio) and by formulation (LP, MILP, MINLP).
 Screening model with synthetic profiles; not OptimHYSe.
 """
 from .engine import solve, compare_algorithms

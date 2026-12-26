@@ -32,12 +32,10 @@ CLUSTERS = {
 }
 
 MODELS = {
-    "sizing": "1 · Design & sizing — optimal capacities for investment decisions",
-    "dispatch": "2 · Operational dispatch — MILP hourly operation, fixed design",
+    "dispatch": "1 · Operational dispatch — MILP hourly operation, fixed design",
     "investment": "3 · Techno-economics — project/equity NPV, IRR, LCOE, DSCR",
-    "battery_stacking": "4 · Battery revenue stacking — arbitrage + ancillary reserve",
+    "battery_stacking": "3 · Battery revenue stacking — arbitrage + ancillary reserve",
     "ppa_portfolio": "5 · Portfolio & PPA valuation — capture price, firmness, shortfall",
-    "ems_performance": "6 · EMS performance — forecast vs actual KPI deviations",
 }
 
 SCENARIOS = {
