@@ -302,6 +302,9 @@
         <div class="gloss-entry"><dt>Electrolyser consumption <span class="gloss-meta">kWh/kg · default 50</span></dt><dd>Electricity needed for 1 kg hydrogen. 50 kWh/kg means 1 MWh makes 20 kg.</dd></div>
         <div class="gloss-entry"><dt>H2 shortfall penalty <span class="gloss-meta">€/kg · default 10</span></dt><dd>Cost for each kg of promised hydrogen not delivered. Higher than H2 price, so model supplies first.</dd></div>
         <div class="gloss-entry"><dt>Battery degradation <span class="gloss-meta">€/MWh · default 4</span></dt><dd>Wear cost for cycling the battery. Stops pointless charge/discharge for tiny gains.</dd></div>
+        <div class="gloss-entry"><dt>Electrolyser start cost <span class="gloss-meta">€/start · default 2000</span></dt><dd>Cost each time electrolyser switches on. MINLP only. Stops rapid on-off cycling.</dd></div>
+        <div class="gloss-entry"><dt>Electrolyser min up/down time <span class="gloss-meta">h · default 4 / 2</span></dt><dd>Once on, stay on at least 4 hours. Once off, stay off at least 2 hours. MINLP only.</dd></div>
+        <div class="gloss-entry"><dt>Electrolyser degradation <span class="gloss-meta">€/MWh · default 2</span></dt><dd>Wear cost per MWh run through electrolyser. MINLP only.</dd></div>
       </section>
       <section class="gloss-letter" data-letter="I"><h3>I</h3>
         <div class="gloss-entry"><dt>IRR <span class="gloss-meta">%</span></dt><dd>Internal rate of return: the project&#x27;s yearly return, like an interest rate on your money. If IRR is above WACC, the project creates value. Brzezinka: 9.5% versus 7%.</dd></div>
@@ -384,7 +387,7 @@
 <script type="module">
 import {solve, relevantParameters,
   addableParameters, PARAMETERS, DEFAULTS, DESIGN_FIELDS, reportDesign,
-  MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES} from "./engine.js?v=16";
+  MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES} from "./engine.js?v=17";
 
 const MODEL_OPTS=[["sizing","Sizing"],["dispatch","Dispatch"],["investment","Investment"],
   ["battery_stacking","Battery"],["ppa_portfolio","PPA"],["ems_performance","EMS"]];
@@ -653,7 +656,9 @@ function render(r){
   $("operation").innerHTML=table(a.h2_delivered_kt!=null?[
     ["H2 delivered",fmt(a.h2_delivered_kt,1)+" kt"],["H2 compliance",fmt(a.h2_compliance_pct,1)+"%"],
     ["Electrolyser avg",fmt(a.electrolyser_avg_mw,1)+" MW"],["Utilisation",fmt(a.electrolyser_utilisation_pct,1)+"%"],
-    ["Export",fmt(a.export_twh,3)+" TWh"],["Curtailment",fmt(a.curtailment_pct,1)+"%"]]:[
+    ["Export",fmt(a.export_twh,3)+" TWh"],["Curtailment",fmt(a.curtailment_pct,1)+"%"],
+    ...(a.electrolyser_sec_kwh_kg!=null?[["Real consumption",fmt(a.electrolyser_sec_kwh_kg,1)+" kWh/kg"],
+    ["Electrolyser starts",fmt(a.electrolyser_starts,0)+"/yr"]]:[])]:[
     ["Export",fmt(a.export_twh,3)+" TWh"],["Firmness",a.firmness_pct==null?"—":fmt(a.firmness_pct,1)+"%"],
     ["Hydrogen",fmt(a.h2_kt,1)+" kt"],["Capture price","€"+fmt(a.capture_price_eur_mwh,1)+"/MWh"],
     ["Battery cycles",fmt(a.battery_cycles,0)+"/yr"],["CO₂",fmt(a.co2_kt,1)+" kt"]]);

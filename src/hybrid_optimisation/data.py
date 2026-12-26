@@ -59,6 +59,8 @@ DEFAULTS = dict(
     h2_target_kt=30.0, h2_storage_t=200.0, elec_min_load_pct=15.0,
     elec_ramp_mw_h=100.0, elec_sec_kwh_kg=50.0, h2_shortfall_penalty=10.0,
     bess_degradation=4.0,
+    elec_start_cost=2000.0, elec_min_up_h=4.0, elec_min_down_h=2.0,
+    elec_degradation=2.0,
 )
 CAPEX_KEYS = ["capex_pv_m", "capex_wind_m", "capex_bess_mw_m", "capex_bess_mwh_m",
               "capex_gas_m", "capex_electrolyser_m"]  # EUR m per MW (BESS energy: per MWh)

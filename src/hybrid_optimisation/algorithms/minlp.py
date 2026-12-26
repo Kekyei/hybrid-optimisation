@@ -11,6 +11,9 @@ from ._search import caps_from_x, search_bounds, fixed_design, evaluate, score
 
 
 def solve_minlp(model, cluster_key, scenario_key="base", inputs=None):
+    if model == "dispatch" and cluster_key == "zeeland":
+        from .milp import solve_milp
+        return solve_milp(model, cluster_key, scenario_key, inputs, algorithm="minlp")
     ctx = build_context(model, cluster_key, scenario_key, inputs)
     cl = ctx["cl"]; fixed = fixed_design(cl)
     if model != "sizing":

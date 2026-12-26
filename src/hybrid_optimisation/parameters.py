@@ -36,6 +36,10 @@ PARAMETERS = {
     "elec_sec_kwh_kg": ("Electrolyser consumption", "kWh/kg", "Hydrogen"),
     "h2_shortfall_penalty": ("H2 shortfall penalty", "EUR/kg", "Hydrogen"),
     "bess_degradation": ("Battery degradation", "EUR/MWh", "Plant"),
+    "elec_start_cost": ("Electrolyser start cost", "EUR/start", "Hydrogen"),
+    "elec_min_up_h": ("Electrolyser min up time", "h", "Hydrogen"),
+    "elec_min_down_h": ("Electrolyser min down time", "h", "Hydrogen"),
+    "elec_degradation": ("Electrolyser degradation", "EUR/MWh", "Hydrogen"),
 }
 assert set(PARAMETERS) == set(DEFAULTS), "schema must cover every default parameter"
 
@@ -71,7 +75,9 @@ def relevant_parameters(model="sizing", cluster_key="brzezinka", algorithm="milp
         if cluster_key == "zeeland":
             show += ["h2_price", "h2_target_kt", "h2_storage_t",
                      "elec_min_load_pct", "elec_ramp_mw_h", "elec_sec_kwh_kg",
-                     "h2_shortfall_penalty", "ancillary_price", "bess_degradation"]
+                     "h2_shortfall_penalty", "ancillary_price", "bess_degradation",
+                     "elec_start_cost", "elec_min_up_h", "elec_min_down_h",
+                     "elec_degradation"]
         elif has["electrolyser"]: show.append("h2_price")
         if has["gas"]: show += ["gas_cost", "carbon_cost"]
         if firm: show.append("unserved_penalty")

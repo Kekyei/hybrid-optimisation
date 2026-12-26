@@ -60,3 +60,14 @@ def test_zeeland_dispatch_small_storage_reports_shortfall():
                    algorithm="milp")
     assert r["annual"]["h2_compliance_pct"] < 100.0
     assert r["annual"]["h2_shortfall_kt"] > 0
+
+
+def test_zeeland_dispatch_minlp_nonlinear_efficiency():
+    from hybrid_optimisation.algorithms.milp import solve_milp
+    milp = solve_milp("dispatch", "zeeland", "base", algorithm="milp")
+    minlp = solve_milp("dispatch", "zeeland", "base", algorithm="minlp")
+    assert minlp["annual"]["h2_delivered_kt"] == 30.0
+    # curved efficiency: more electricity per kg than the linear 50 kWh/kg
+    assert minlp["annual"]["electrolyser_sec_kwh_kg"] > 50.0
+    assert minlp["annual"]["electrolyser_avg_mw"] > milp["annual"]["electrolyser_avg_mw"]
+    assert minlp["finance_eur_m"]["project_npv"] < milp["finance_eur_m"]["project_npv"]
