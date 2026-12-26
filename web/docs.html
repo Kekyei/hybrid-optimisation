@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hybrid Optimisation — Documentation</title>
+<meta name="description" content="Techno-economic optimisation of hybrid renewable energy systems. LP, MILP and MINLP dispatch formulations for report-anchored asset clusters.">
+<style>
+:root{
+  --bg:#fff; --surface:#f5f5f7; --text:#1d1d1f; --muted:#6e6e73;
+  --border:#d2d2d7; --accent:#0066cc; --code-bg:#f5f5f7;
+  --neg:#b42318; --pos:#067647; --radius:14px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#000;--surface:#161617;--text:#f5f5f7;--muted:#a1a1a6;
+    --border:#424245;--accent:#2997ff;--code-bg:#161617;--neg:#ff6961;--pos:#30d158}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:17px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+header{position:sticky;top:0;z-index:10;backdrop-filter:saturate(180%) blur(20px);
+  background:color-mix(in srgb,var(--bg) 80%,transparent);
+  border-bottom:1px solid var(--border)}
+.nav{max-width:1180px;margin:0 auto;padding:14px 24px;display:flex;
+  align-items:center;justify-content:space-between;gap:24px}
+.brand{font-weight:600;font-size:17px;color:var(--text)}
+.nav-links{display:flex;gap:26px;font-size:14px}
+.nav-links a{color:var(--muted)}
+.layout{max-width:1180px;margin:0 auto;padding:0 24px;display:grid;
+  grid-template-columns:230px minmax(0,1fr);gap:56px}
+aside{padding:48px 0;position:sticky;top:57px;height:calc(100vh - 57px);overflow:auto}
+aside h3{font-size:12px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);margin:26px 0 8px}
+aside h3:first-child{margin-top:0}
+aside a{display:block;color:var(--muted);font-size:14.5px;padding:4px 0}
+aside a:hover{color:var(--text);text-decoration:none}
+main{padding:56px 0 96px;min-width:0}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+h1{font-size:52px;line-height:1.08;letter-spacing:-.02em;margin:0 0 18px;font-weight:700}
+.lede{font-size:23px;line-height:1.45;color:var(--muted);margin:0 0 36px;max-width:760px}
+h2{font-size:34px;letter-spacing:-.015em;line-height:1.2;margin:72px 0 14px;
+  padding-top:8px;font-weight:700}
+h3{font-size:22px;letter-spacing:-.01em;margin:40px 0 10px;font-weight:600}
+p{margin:0 0 16px;max-width:780px}
+ul,ol{margin:0 0 18px;padding-left:22px;max-width:780px}
+li{margin:5px 0}
+strong{font-weight:600}
+.muted{color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:28px 0}
+.card{background:var(--surface);border-radius:var(--radius);padding:24px}
+.card h3{margin:0 0 8px;font-size:19px}
+.card p{font-size:15px;color:var(--muted);margin:0}
+.card .big{font-size:34px;font-weight:700;letter-spacing:-.02em;color:var(--text)}
+table{border-collapse:collapse;width:100%;margin:20px 0 28px;font-size:15px}
+th{text-align:left;font-weight:600;padding:10px 14px 10px 0;
+  border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:10px 14px 10px 0;border-bottom:1px solid var(--border);
+  vertical-align:top;color:var(--muted)}
+td:first-child{color:var(--text);font-weight:500}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.neg{color:var(--neg)} .pos{color:var(--pos)}
+pre{background:var(--code-bg);border-radius:var(--radius);padding:20px 22px;
+  overflow:auto;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin:18px 0 26px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+.eq{background:var(--surface);border-radius:var(--radius);padding:20px 24px;
+  font:15.5px/1.9 ui-monospace,SFMono-Regular,Menlo,monospace;margin:18px 0 26px;overflow:auto}
+.callout{border-left:3px solid var(--accent);padding:4px 0 4px 20px;margin:26px 0;max-width:780px}
+.callout p{margin:0}
+footer{border-top:1px solid var(--border);margin-top:40px}
+.foot{max-width:1180px;margin:0 auto;padding:28px 24px 48px;
+  color:var(--muted);font-size:13.5px;display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+@media (max-width:860px){
+  .layout{grid-template-columns:1fr;gap:0}
+  aside{display:none}
+  h1{font-size:38px} .lede{font-size:20px} h2{font-size:28px}
+  .cards{grid-template-columns:1fr}
+  .nav-links{display:none}
+  table{display:block;overflow-x:auto}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <a class="brand" href="./">Hybrid Optimisation</a>
+    <nav class="nav-links">
+      <a href="#models">Models</a>
+      <a href="#inputs">Inputs</a>
+      <a href="#constraints">Constraints</a>
+      <a href="#methodology">Methodology</a>
+      <a href="#outputs">Outputs</a>
+      <a href="./">Live tool</a>
+      <a href="https://github.com/Kekyei/hybrid-optimisation">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="layout">
+<aside>
+  <h3>Getting started</h3>
+  <a href="#overview">Overview</a>
+  <a href="#quickstart">Quick start</a>
+  <a href="#architecture">Architecture</a>
+  <h3>Reference</h3>
+  <a href="#clusters">Asset clusters</a>
+  <a href="#hypotheses">Hypotheses</a>
+  <a href="#models">Models — LP · MILP · MINLP</a>
+  <a href="#inputs">Inputs</a>
+  <a href="#constraints">Constraints</a>
+  <a href="#methodology">Methodology</a>
+  <a href="#outputs">Outputs</a>
+  <a href="#scenarios">Scenarios</a>
+  <h3>Worked example</h3>
+  <a href="#zeeland">Zeeland MINLP dispatch</a>
+  <a href="#interpretation">Interpreting results</a>
+  <h3>Developers</h3>
+  <a href="#api">Python API &amp; CLI</a>
+  <a href="#assumptions">Assumptions &amp; limits</a>
+  <a href="#glossary">Glossary</a>
+</aside>
+
+<main>
+<p class="eyebrow">Documentation</p>
+<h1>Hybrid Optimisation</h1>
+<p class="lede">Techno-economic optimisation of hybrid renewable energy
+systems. One physical model, three formulations — LP, MILP and MINLP —
+applied to five asset clusters anchored to published project data.</p>
+
+<div class="cards">
+  <div class="card"><div class="big">5</div><h3>Asset clusters</h3>
+    <p>Brzezinka, Ascenty, Zeeland, Rio Cullen, Centre Manche 2.</p></div>
+  <div class="card"><div class="big">3</div><h3>Formulations</h3>
+    <p>LP bound, MILP commitment, MINLP curved part-load physics.</p></div>
+  <div class="card"><div class="big">0.03–0.4s</div><h3>Solve time</h3>
+    <p>288 representative hours, HiGHS, in browser or Python.</p></div>
+</div>
+
+<h2 id="overview">Overview</h2>
+<p>The tool answers operational and commercial questions for hybrid plants
+that combine renewables, battery storage, gas backup and electrolysis:
+how should the plant run every hour, what does it earn, and which
+constraint governs the result?</p>
+<p>Design capacities default to published project values and are fully
+editable. Nothing is hidden in the backend: every megawatt, price and
+operating limit shown in the interface is the value used by the solver.</p>
+<div class="callout"><p><strong>Scope.</strong> This is a screening model.
+Asset names and capacities are taken from TotalEnergies'
+<em>Sustainability &amp; Climate 2026 Progress Report</em>. Weather and
+price profiles are synthetic. The tool is not OptimHYSe and results are
+not investment advice.</p></div>
+
+<h2 id="quickstart">Quick start</h2>
+<ol>
+  <li>Open the <a href="./">live tool</a>.</li>
+  <li>Select a <strong>Hypothesis</strong> (the question), a
+    <strong>Cluster Location</strong> (the asset), a
+    <strong>Scenario</strong> (the world) and an
+    <strong>Algorithm</strong> (the formulation).</li>
+  <li>Edit Design MW and the parameters shown for that selection.
+    Only relevant parameters are displayed; additional parameters can be
+    added for hypothesis testing.</li>
+  <li>Press <strong>Run</strong>. Results, dispatch chart, cash-flow chart
+    and solver line update in place.</li>
+</ol>
+
+<h2 id="architecture">Architecture</h2>
+<table>
+  <tr><th>Layer</th><th>Implementation</th><th>Notes</th></tr>
+  <tr><td>Formulation</td><td>Single model builder, Python and JavaScript ports</td>
+      <td>Formula-for-formula parity between web and Python.</td></tr>
+  <tr><td>Solver</td><td>HiGHS — scipy in Python, WebAssembly in browser</td>
+      <td>LP/MILP exact; MINLP curves as ordered piecewise segments. MIP gap 3%.</td></tr>
+  <tr><td>Time resolution</td><td>288 representative hours (12 days × 24 h)</td>
+      <td>Weighted to 8,760 h/year. Fast enough for interactive use.</td></tr>
+  <tr><td>Hosting</td><td>Static site, GitHub Pages</td>
+      <td>Stateless calculation. No database, no licence, no server.</td></tr>
+</table>
+
+<h2 id="clusters">Asset clusters</h2>
+<p>Each cluster encodes the published design and the obligation that
+governs its operation. The obligation — not the technology list — is
+what differentiates the dispatch problem.</p>
+<table>
+  <tr><th>Cluster</th><th>Published design</th><th>Governing obligation</th></tr>
+  <tr><td>Brzezinka, Poland</td>
+      <td>303 MW solar + 106 MW battery; wind under study at the same site</td>
+      <td>One shared grid connection. Arbitrage and ancillary reserve compete with export.</td></tr>
+  <tr><td>Ascenty, Brazil</td>
+      <td>0.3 GW solar + wind; average 110 MW supplied 24/7</td>
+      <td>Firm data-centre supply. Shortfall is penalised; firmness is the key output.</td></tr>
+  <tr><td>Zeeland, Netherlands</td>
+      <td>795 MW OranjeWind offshore wind + 250 MW electrolyser; up to 30 kt H₂/year; €600m investment; up to 300 kt CO₂e/year avoided; FID target 2026, production from 2029</td>
+      <td>Continuous hydrogen supply to the refinery, buffered by H₂ storage.</td></tr>
+  <tr><td>Rio Cullen, Argentina</td>
+      <td>8.4 MW wind + 9.2 MWh battery; commissioned January 2026; 36 ktCO₂e/year expected reduction</td>
+      <td>Off-grid site demand. Fuel-gas turbines are backup; every gas MWh is emissions and lost gas sales.</td></tr>
+  <tr><td>Centre Manche 2, France</td>
+      <td>1.5 GW offshore wind; FID 2029</td>
+      <td>PPA export. Capture price and curtailment govern value.</td></tr>
+</table>
+
+<h2 id="hypotheses">Hypotheses</h2>
+<table>
+  <tr><th>Hypothesis</th><th>Question</th><th>Primary outputs</th></tr>
+  <tr><td>Dispatch</td><td>How should the fixed plant run every hour?</td>
+      <td>Hourly schedule, compliance/firmness, curtailment, capture price</td></tr>
+  <tr><td>Investment</td><td>Does the fixed design pay, and can it service debt?</td>
+      <td>Project/equity NPV and IRR, DSCR, payback, LCOE</td></tr>
+  <tr><td>Battery</td><td>What is storage worth across revenue streams?</td>
+      <td>Arbitrage vs ancillary split, cycles, degradation cost</td></tr>
+  <tr><td>PPA</td><td>What is contracted supply worth?</td>
+      <td>PPA revenue, firmness, shortfall, capture vs PPA price</td></tr>
+</table>
+<p class="muted">All hypotheses run the same hourly dispatch core;
+they differ in which parameters are shown and which outputs are
+foregrounded. Design MW is the exact fixed design in every hypothesis.</p>
+
+<h2 id="models">Models — LP · MILP · MINLP</h2>
+<p>The three formulations share one physical model. They differ in two
+respects only: whether commitment decisions are integer, and whether
+equipment efficiency is linear or curved.</p>
+<table>
+  <tr><th></th><th>LP</th><th>MILP</th><th>MINLP</th></tr>
+  <tr><td>Commitment</td><td>Fractional, relaxed</td><td>Integer on/off</td><td>Integer on/off</td></tr>
+  <tr><td>Efficiency</td><td>Linear</td><td>Linear</td><td>Curved part-load curves</td></tr>
+  <tr><td>Start costs, min up/down</td><td>No</td><td>No</td><td>Yes</td></tr>
+  <tr><td>Meaning</td><td>Optimistic bound</td><td>Proven optimum of the linear model</td>
+      <td>Most representative operating physics</td></tr>
+</table>
+
+<h3>Decision variables (per hour h)</h3>
+<div class="eq">pv_use[h], wind_use[h]        renewable energy used (MW)
+gas[h], u[h]                  gas output and commitment
+charge[h], discharge[h]       battery power (MW)
+soc[h]                        battery state of charge (MWh)
+export[h], reserve[h]         grid export and ancillary reserve (MW)
+elec[h], elec_on[h]           electrolyser load and commitment
+unserved[h]                   firm demand not met (MW)
+h2_storage[h], h2_delivered[h]  Zeeland hydrogen inventory and delivery (kg)</div>
+
+<h3>Objective</h3>
+<p>Maximise annual operating profit, weighted from representative hours:</p>
+<div class="eq">max  Σ_h w · ( export[h]·price[h]
+             + firm served[h]·ppa_price
+             + h2_delivered[h]·h2_price
+             + reserve[h]·ancillary_price·0.3
+             − gas[h]·(gas_cost + carbon_cost)
+             − wind_use[h]·transfer_price        (portfolio power)
+             − degradation − start costs − shortfall penalties )</div>
+<p class="muted">The 0.3 factor on ancillary revenue represents eligible
+hours and market depth. Finance outputs (NPV, IRR, LCOE, DSCR) are
+computed from the resulting annual cash flow, capex, opex, tax and
+debt structure.</p>
+
+<h3>MINLP efficiency curves</h3>
+<p><strong>Electrolyser.</strong> Hydrogen yield per MWh peaks near 60%
+load and falls at low and full load. The curve is represented as
+ordered piecewise-linear segments with binary segment selection, so the
+solver cannot cherry-pick the efficient segment out of sequence.</p>
+<div class="eq">kg(f) = cap · f · (1000 / SEC) · (0.80 + 0.22·exp(−(f−0.6)²/0.08)) / 1.02
+f = load fraction,  SEC = best-point consumption (kWh/kg)</div>
+<p><strong>Gas.</strong> Fuel cost per MWh rises at part load. Segment
+marginal-cost multipliers are 1.45 / 1.10 / 0.95 from minimum load to
+full load, again with ordered segment selection.</p>
+
+<h2 id="inputs">Inputs</h2>
+<p>Inputs are shown per cluster and hypothesis. Design MW is always
+visible; operating parameters follow the cluster's governing
+obligation. Defaults below are the values used unless edited.</p>
+
+<h3>Dispatch inputs by cluster</h3>
+<table>
+  <tr><th>Cluster</th><th>Design MW (default)</th><th>Operating inputs shown</th></tr>
+  <tr><td>Brzezinka</td><td>Solar 303 · Battery 106/212 MWh · Grid 250</td>
+      <td>Ancillary price, battery RTE, battery degradation</td></tr>
+  <tr><td>Ascenty</td><td>Solar 150 · Wind 150 · Battery 55/220 MWh · Grid 120</td>
+      <td>Firm demand 110 MW, PPA price, unserved penalty, ancillary price, RTE, degradation</td></tr>
+  <tr><td>Zeeland</td><td>Wind 795 · Battery 50/200 MWh · Electrolyser 250 · Grid 300</td>
+      <td>H₂ price, supply target, storage, electrolyser min load/ramp/consumption/start/min up-down/degradation, shortfall penalty, ancillary, RTE, degradation</td></tr>
+  <tr><td>Rio Cullen</td><td>Wind 8.4 · Battery 4.6/9.2 MWh · Gas 6 · Grid 10</td>
+      <td>Firm demand, unserved penalty, gas/carbon cost, gas min load/ramp/start/min up-down, RTE, degradation</td></tr>
+  <tr><td>Centre Manche 2</td><td>Wind 1,500 · Grid 1,500</td>
+      <td>PPA price, PPA share</td></tr>
+</table>
+
+<h3>Default parameters</h3>
+<table>
+  <tr><th>Parameter</th><th class="num">Default</th><th>Parameter</th><th class="num">Default</th></tr>
+  <tr><td>PV capex</td><td class="num">€0.75m/MW</td><td>PPA price / share</td><td class="num">€85/MWh · 70%</td></tr>
+  <tr><td>Wind capex</td><td class="num">€1.40m/MW</td><td>H₂ price</td><td class="num">€5/kg</td></tr>
+  <tr><td>Battery capex</td><td class="num">€0.12m/MW + €0.28m/MWh</td><td>Ancillary price</td><td class="num">€9/MW/h</td></tr>
+  <tr><td>Gas capex</td><td class="num">€0.90m/MW</td><td>Gas + carbon cost</td><td class="num">€58 + €28/MWh</td></tr>
+  <tr><td>Electrolyser capex</td><td class="num">€2.40m/MW</td><td>Unserved penalty</td><td class="num">€300/MWh</td></tr>
+  <tr><td>Opex · WACC · Life · Tax</td><td class="num">2.2%/yr · 7% · 25 yr · 25%</td><td>Battery RTE · degradation</td><td class="num">88% · €4/MWh</td></tr>
+  <tr><td>Gearing · debt rate · tenor</td><td class="num">65% · 5% · 15 yr</td><td>H₂ target · storage · shortfall penalty</td><td class="num">30 kt/yr · 200 t · €10/kg</td></tr>
+  <tr><td>Electrolyser min load · ramp · SEC</td><td class="num">15% · 100 MW/h · 50 kWh/kg</td><td>Electrolyser start · min up/down · degradation</td><td class="num">€2,000 · 4 h/2 h · €2/MWh</td></tr>
+  <tr><td>Gas min load · ramp · start</td><td class="num">35% · 50%/h · €500</td><td>Gas min up/down</td><td class="num">2 h/1 h</td></tr>
+</table>
+<p class="muted">Capex and finance defaults are screening assumptions,
+not published project figures, except where a cluster overrides them.
+Every value is editable in the interface.</p>
+
+<h2 id="constraints">Constraints</h2>
+<p>Constraints are identical across formulations except where MINLP adds
+start costs, minimum up/down times and curved efficiency.</p>
+<div class="eq">Energy balance     pv_use + wind_use + gas + discharge + unserved
+                   = firm demand + export + charge + elec
+Renewable limit    pv_use[h] ≤ pv_mw · pv_cf[h]
+                   wind_use[h] ≤ wind_mw · wind_cf[h]
+Battery            soc[h+1] = soc[h] + η·charge[h] − discharge[h]/η
+                   0 ≤ soc[h] ≤ bess_mwh
+                   no simultaneous charge and discharge
+Grid               export[h] + reserve[h] ≤ grid_cap
+                   reserve[h] ≤ soc[h]   (reserve needs stored energy)
+Gas                min_load·u[h] ≤ gas[h] ≤ gas_mw·u[h]
+Electrolyser       min_load·elec_on[h] ≤ elec[h] ≤ elec_mw·elec_on[h]
+                   |elec[h] − elec[h−1]| ≤ ramp
+Hydrogen (Zeeland) delivered[h] + shortfall[h] = target kg/h
+                   storage[h] = storage[h−1] + produced − delivered − excess
+                   Σ_h w·produced[h] ≥ annual target</div>
+<ul>
+  <li><strong>No double-selling.</strong> Export and ancillary reserve
+    share the grid connection; a megawatt sold as reserve cannot also be
+    exported.</li>
+  <li><strong>Shortfall is priced, not hidden.</strong> Firm demand and
+    hydrogen delivery can fall short at a penalty. The model reports
+    compliance rather than returning infeasible.</li>
+  <li><strong>Excess hydrogen</strong> can be sold spot or vented at €0,
+    so small-storage cases remain feasible and the shortfall is visible.</li>
+  <li><strong>Cyclic storage.</strong> Battery state of charge is cyclic
+    within each representative day; hydrogen storage is cyclic over the
+    representative period.</li>
+</ul>
+
+<h2 id="methodology">Methodology</h2>
+<ol>
+  <li><strong>Representative period.</strong> 12 days × 24 hours = 288
+    hours, weighted by 8,760/288 ≈ 30.42 to annual totals. This keeps
+    interactive solves under half a second while preserving diurnal and
+    seasonal structure.</li>
+  <li><strong>Profiles.</strong> Synthetic solar/wind capacity factors
+    and electricity prices per cluster, scaled by scenario multipliers.
+    Zeeland wind averages a 47% capacity factor (375 MW on 795 MW),
+    ranging 74–601 MW; prices average €81/MWh, ranging €45–122/MWh.</li>
+  <li><strong>Formulation.</strong> One builder emits LP, MILP or MINLP.
+    LP relaxes every binary. MILP keeps commitment binaries with linear
+    curves. MINLP adds ordered efficiency segments, start-up binaries
+    and minimum up/down constraints.</li>
+  <li><strong>Solve.</strong> HiGHS branch-and-cut, MIP gap 3%, time
+    limit 60 s. Typical dispatch solves: 0.03–0.4 s. The hardest case,
+    Rio Cullen MINLP, takes ~6 s in Python.</li>
+  <li><strong>Finance.</strong> Annual revenue, fuel/carbon and opex give
+    EBITDA; tax and depreciation give annual cash flow; NPV discounts at
+    WACC over project life; equity NPV/IRR use the gearing, debt rate
+    and tenor; LCOE annualises capex over useful energy.</li>
+  <li><strong>Verification.</strong> Python and JavaScript engines are
+    ports of one another. Tests cover the input relevance matrix,
+    LP ≥ MILP bound on every cluster, Zeeland hydrogen compliance and
+    MINLP efficiency behaviour.</li>
+</ol>
+
+<h2 id="outputs">Outputs</h2>
+<table>
+  <tr><th>Output</th><th>Definition</th><th>Read it as</th></tr>
+  <tr><td>Project NPV / IRR</td><td>Discounted cash flow at WACC; return on capex</td>
+      <td>NPV &gt; 0 and IRR &gt; WACC: the design clears the hurdle.</td></tr>
+  <tr><td>LCOE</td><td>Annualised cost per useful MWh</td>
+      <td>Compare with capture price, not average price.</td></tr>
+  <tr><td>Capture price</td><td>Export-weighted average price achieved</td>
+      <td>Below LCOE means export alone does not pay.</td></tr>
+  <tr><td>Curtailment</td><td>Renewable potential not used</td>
+      <td>High curtailment: grid cap or offtake is binding.</td></tr>
+  <tr><td>Firmness / compliance</td><td>Firm demand or H₂ delivered ÷ obligation</td>
+      <td>Below 100%: obligation, storage or capacity is short.</td></tr>
+  <tr><td>Battery cycles</td><td>Annual discharge ÷ energy capacity</td>
+      <td>High cycles with low margin: degradation is eating value.</td></tr>
+  <tr><td>DSCR / payback</td><td>Cash flow ÷ debt service; capex ÷ cash flow</td>
+      <td>Below ~1.2× DSCR, lenders will push back.</td></tr>
+  <tr><td>Real consumption (MINLP)</td><td>Electrolyser MWh ÷ kg produced</td>
+      <td>Above nameplate SEC: part-load operation is costing energy.</td></tr>
+</table>
+<p>Reading order: <strong>Design</strong> (what is built) →
+<strong>Operation</strong> (how it runs) → <strong>Finance</strong>
+(whether it pays). NPV tells you if, IRR how fast, LCOE at what cost,
+operation tells you why.</p>
+
+<h2 id="scenarios">Scenarios</h2>
+<p>Scenarios multiply parameters inside the engine. The interface shows
+the active multipliers above the parameter pane.</p>
+<table>
+  <tr><th>Scenario</th><th class="num">Price</th><th class="num">Capex</th>
+      <th class="num">Resource</th><th class="num">Fuel/carbon</th><th class="num">Ancillary</th></tr>
+  <tr><td>Base</td><td class="num">1.00</td><td class="num">1.00</td><td class="num">1.00</td><td class="num">1.00</td><td class="num">1.00</td></tr>
+  <tr><td>High price</td><td class="num">1.30</td><td class="num">1.00</td><td class="num">1.00</td><td class="num">1.15</td><td class="num">1.20</td></tr>
+  <tr><td>Cannibalisation</td><td class="num">0.65</td><td class="num">1.00</td><td class="num">1.05</td><td class="num">1.00</td><td class="num">0.90</td></tr>
+  <tr><td>Capex +25%</td><td class="num">1.00</td><td class="num">1.25</td><td class="num">1.00</td><td class="num">1.00</td><td class="num">1.00</td></tr>
+  <tr><td>Low resource</td><td class="num">1.08</td><td class="num">1.00</td><td class="num">0.85</td><td class="num">1.00</td><td class="num">1.00</td></tr>
+  <tr><td>Fuel/carbon stress</td><td class="num">1.12</td><td class="num">1.05</td><td class="num">1.00</td><td class="num">1.80</td><td class="num">1.10</td></tr>
+</table>
+
+<h2 id="zeeland">Worked example — Zeeland MINLP dispatch</h2>
+<p>Dispatch · Zeeland · Base. Design: 795 MW wind, 250 MW electrolyser,
+50 MW/200 MWh battery, 300 MW grid cap. Obligation: 30 kt H₂/year,
+delivered continuously at 3,425 kg/h, buffered by 200 t storage.</p>
+<table>
+  <tr><th></th><th class="num">LP</th><th class="num">MILP</th><th class="num">MINLP</th></tr>
+  <tr><td>H₂ delivered</td><td class="num">30.0 kt</td><td class="num">30.0 kt</td><td class="num">30.0 kt</td></tr>
+  <tr><td>Compliance</td><td class="num">100%</td><td class="num">100%</td><td class="num">100%</td></tr>
+  <tr><td>Electrolyser average load</td><td class="num">171 MW</td><td class="num">171 MW</td><td class="num">183 MW</td></tr>
+  <tr><td>Utilisation</td><td class="num">68.5%</td><td class="num">68.5%</td><td class="num">73.4%</td></tr>
+  <tr><td>Real consumption</td><td class="num">50.0 kWh/kg</td><td class="num">50.0 kWh/kg</td><td class="num">53.6 kWh/kg</td></tr>
+  <tr><td>Export</td><td class="num">1.527 TWh</td><td class="num">1.500 TWh</td><td class="num">1.305 TWh</td></tr>
+  <tr><td>Curtailment</td><td class="num">7.7%</td><td class="num">8.5%</td><td class="num">11.1%</td></tr>
+  <tr><td>Revenue</td><td class="num">€284m/yr</td><td class="num">€281m/yr</td><td class="num">€264m/yr</td></tr>
+  <tr><td>EBITDA</td><td class="num">€72m/yr</td><td class="num">€71m/yr</td><td class="num">€56m/yr</td></tr>
+  <tr><td>Project NPV</td><td class="num pos">€41m</td><td class="num pos">€37m</td><td class="num neg">−€92m</td></tr>
+  <tr><td>IRR</td><td class="num">7.7%</td><td class="num">7.6%</td><td class="num">5.4%</td></tr>
+  <tr><td>Solve time (browser)</td><td class="num">—</td><td class="num">0.17s</td><td class="num">0.36s</td></tr>
+</table>
+
+<h2 id="interpretation">Interpreting results</h2>
+<ul>
+  <li><strong>The obligation fixes the average.</strong> 30 kt/year at
+    50 kWh/kg is 1.5 TWh/year, so a 250 MW electrolyser must average
+    171 MW (68% utilisation) under linear efficiency. Dispatch freedom
+    is in <em>when</em> it runs, not how much it runs overall.</li>
+  <li><strong>Curved efficiency changes the answer, not just the
+    decimals.</strong> MINLP real consumption is 53.6 kWh/kg, requiring
+    1.607 TWh and 183 MW average. The extra 0.107 TWh is power not
+    exported; lost export revenue flips NPV from +€37m to −€92m at
+    €5/kg hydrogen.</li>
+  <li><strong>Zero starts is information.</strong> The optimiser never
+    switches the electrolyser off: minimum-load operation plus storage
+    beats restart costs and minimum down time under this profile.</li>
+  <li><strong>Storage headroom is a design question.</strong> Maximum
+    inventory is 38 t of a 200 t tank. Either the tank is sized for
+    outages and maintenance not represented here, or it is oversized
+    for steady delivery.</li>
+  <li><strong>Curtailment locates the binding constraint.</strong> At
+    11.1%, grid cap plus electrolyser rating cannot absorb windy hours.
+    Raising either, or adding flexible demand, is worth more than
+    marginal efficiency gains in those hours.</li>
+  <li><strong>LP is a bound, not a plan.</strong> LP NPV (€41m) ≥ MILP
+    NPV (€37m) prices the integer commitment decisions. A large LP–MILP
+    gap means commitment structure, not energy, governs value.</li>
+</ul>
+
+<h2 id="api">Python API &amp; CLI</h2>
+<pre>pip install -e .
+
+hybrid-optimisation --model dispatch --cluster zeeland --algorithm minlp
+hybrid-optimisation --model dispatch --cluster rio_cullen --algorithm milp
+hybrid-optimisation --compare --model dispatch --cluster ascenty
+hybrid-optimisation --list-parameters --model dispatch --cluster brzezinka</pre>
+<pre>from hybrid_optimisation import solve, relevant_parameters
+
+r = solve("dispatch", "zeeland", "base", algorithm="minlp")
+print(r["annual"]["h2_delivered_kt"])        # 30.0
+print(r["annual"]["electrolyser_sec_kwh_kg"])  # 53.6
+print(r["finance_eur_m"]["project_npv"])     # -92.3
+
+print(relevant_parameters("dispatch", "rio_cullen"))</pre>
+<table>
+  <tr><th>Module</th><th>Responsibility</th></tr>
+  <tr><td><code>data.py</code></td><td>Clusters, scenarios, defaults, formulation labels</td></tr>
+  <tr><td><code>parameters.py</code></td><td>Parameter schema and per-cluster/hypothesis relevance</td></tr>
+  <tr><td><code>profiles.py</code></td><td>Synthetic wind/solar/price profiles, finance helpers</td></tr>
+  <tr><td><code>algorithms/milp.py</code></td><td>The one formulation builder — LP, MILP, MINLP — via HiGHS</td></tr>
+  <tr><td><code>engine.py</code> · <code>cli.py</code></td><td><code>solve()</code>, <code>compare_algorithms()</code>, command line</td></tr>
+  <tr><td><code>web/engine.js</code> · <code>web/index.html</code></td><td>Browser port (HiGHS WASM) and ribbon interface</td></tr>
+</table>
+
+<h2 id="assumptions">Assumptions &amp; limits</h2>
+<ul>
+  <li>Weather and price profiles are synthetic and smooth; real
+    hour-to-hour volatility, forecast error and imbalance costs are not
+    represented.</li>
+  <li>288 representative hours cannot represent rare events: multi-day
+    calm periods, outages, maintenance windows.</li>
+  <li>Day-ahead and intraday markets are a single price series; there is
+    no decision timing between market gates.</li>
+  <li>Grid charges, connection fees and carbon-saving value are not
+    modelled unless entered through prices and penalties.</li>
+  <li>Battery and electrolyser degradation are throughput costs, not
+    ageing curves; replacement capex is not scheduled.</li>
+  <li>MINLP curves are piecewise-linear approximations solved exactly
+    as formulated; they are not a general nonlinear solver proof.</li>
+  <li>Capex, finance and operating defaults are screening assumptions.
+    Published figures are used only where named in the cluster table.</li>
+</ul>
+<p>The highest-value upgrades, in order: real 8,760-hour wind and price
+data per cluster; separate day-ahead/intraday decision timing; grid
+charges and contract structure; maintenance and outage modelling.</p>
+
+<h2 id="glossary">Glossary</h2>
+<table>
+  <tr><th>Term</th><th>Meaning</th></tr>
+  <tr><td>Ancillary reserve</td><td>Battery capacity held for grid services, paid per MW per hour.</td></tr>
+  <tr><td>Cannibalisation</td><td>Capture prices fall as renewable output rises in the same hours.</td></tr>
+  <tr><td>Capture price</td><td>Average price actually achieved on exported energy.</td></tr>
+  <tr><td>Commitment</td><td>The on/off decision for a unit, integer in MILP/MINLP.</td></tr>
+  <tr><td>Curtailment</td><td>Available renewable energy not used or exported.</td></tr>
+  <tr><td>Firm demand</td><td>Load that must be served every hour, at a shortfall penalty.</td></tr>
+  <tr><td>LCOE / LCOH</td><td>Levelised cost of electricity / hydrogen per unit produced.</td></tr>
+  <tr><td>MINLP</td><td>Mixed-integer nonlinear programming: integer decisions with curved physics.</td></tr>
+  <tr><td>RTE</td><td>Battery round-trip efficiency.</td></tr>
+  <tr><td>SEC</td><td>Specific energy consumption, kWh per kg of hydrogen.</td></tr>
+  <tr><td>SOC</td><td>Battery state of charge.</td></tr>
+</table>
+</main>
+</div>
+
+<footer>
+  <div class="foot">
+    <span>Hybrid Optimisation — screening model. Synthetic profiles; published capacities where named.</span>
+    <span><a href="./">Live tool</a> · <a href="https://github.com/Kekyei/hybrid-optimisation">GitHub</a></span>
+  </div>
+</footer>
+</body>
+</html>
