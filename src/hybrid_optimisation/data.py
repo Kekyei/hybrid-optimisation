@@ -55,6 +55,10 @@ DEFAULTS = dict(
     tax=25.0, ppa_price=85.0, ppa_share=70.0, h2_price=5.0, ancillary_price=9.0,
     gas_cost=58.0, carbon_cost=28.0, gearing=65.0, debt_rate=5.0, debt_tenor=15,
     unserved_penalty=300.0, bess_rte=88.0,
+    # Zeeland dispatch (report: up to 30 kt H2/yr from 250 MW electrolyser)
+    h2_target_kt=30.0, h2_storage_t=200.0, elec_min_load_pct=15.0,
+    elec_ramp_mw_h=100.0, elec_sec_kwh_kg=50.0, h2_shortfall_penalty=10.0,
+    bess_degradation=4.0,
 )
 CAPEX_KEYS = ["capex_pv_m", "capex_wind_m", "capex_bess_mw_m", "capex_bess_mwh_m",
               "capex_gas_m", "capex_electrolyser_m"]  # EUR m per MW (BESS energy: per MWh)

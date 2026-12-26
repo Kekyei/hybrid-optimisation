@@ -11,6 +11,15 @@ the way an Integrated Power Modelling team works:
 Outputs: optimal design, project & equity NPV/IRR, LCOE, DSCR, capture price,
 firmness, curtailment, battery cycles, CO2, dispatch profile.
 
+**Zeeland Dispatch (MILP)** is representative operation of the report design:
+795 MW OranjeWind + 250 MW electrolyser must supply 30 kt H2/yr
+(1.5 TWh at 50 kWh/kg, ~171 MW average electrolyser load, ~68% utilisation).
+Hourly decisions: electrolyser commitment/min-load/ramp, H2 storage and
+continuous delivery (shortfall penalised), battery charge/discharge with
+degradation cost, ancillary reserve and grid export sharing the connection.
+All H2 parameters are editable inputs; outputs include H2 delivered/shortfall/
+compliance, electrolyser utilisation and storage maximum.
+
 > Screening model. Profiles and prices are synthetic; asset names/capacities
 > come from TotalEnergies' Sustainability & Climate 2026 Progress Report.
 > This is not OptimHYSe.

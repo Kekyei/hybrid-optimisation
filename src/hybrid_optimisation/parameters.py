@@ -29,6 +29,13 @@ PARAMETERS = {
     "carbon_cost": ("Carbon cost", "EUR/MWh", "Market"),
     "unserved_penalty": ("Unserved penalty", "EUR/MWh", "Plant"),
     "bess_rte": ("Battery RTE", "%", "Plant"),
+    "h2_target_kt": ("H2 supply target", "kt/yr", "Hydrogen"),
+    "h2_storage_t": ("H2 storage", "t", "Hydrogen"),
+    "elec_min_load_pct": ("Electrolyser min load", "%", "Hydrogen"),
+    "elec_ramp_mw_h": ("Electrolyser ramp", "MW/h", "Hydrogen"),
+    "elec_sec_kwh_kg": ("Electrolyser consumption", "kWh/kg", "Hydrogen"),
+    "h2_shortfall_penalty": ("H2 shortfall penalty", "EUR/kg", "Hydrogen"),
+    "bess_degradation": ("Battery degradation", "EUR/MWh", "Plant"),
 }
 assert set(PARAMETERS) == set(DEFAULTS), "schema must cover every default parameter"
 
@@ -61,7 +68,11 @@ def relevant_parameters(model="sizing", cluster_key="brzezinka", algorithm="milp
         if can["bess_mw"]: show.append("bess_rte")
     elif model == "dispatch":
         # plant is fixed: operating parameters only
-        if has["electrolyser"]: show.append("h2_price")
+        if cluster_key == "zeeland":
+            show += ["h2_price", "h2_target_kt", "h2_storage_t",
+                     "elec_min_load_pct", "elec_ramp_mw_h", "elec_sec_kwh_kg",
+                     "h2_shortfall_penalty", "ancillary_price", "bess_degradation"]
+        elif has["electrolyser"]: show.append("h2_price")
         if has["gas"]: show += ["gas_cost", "carbon_cost"]
         if firm: show.append("unserved_penalty")
         if has["bess_mw"]: show.append("bess_rte")

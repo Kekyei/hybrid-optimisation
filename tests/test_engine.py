@@ -37,3 +37,18 @@ def test_strict_per_model_matrix():
     investment = relevant_parameters("investment", "brzezinka")
     assert {"tax", "gearing", "debt_rate", "debt_tenor"} <= set(investment)
     assert "capex_pv_m" not in investment and "h2_price" not in investment
+
+
+def test_zeeland_dispatch_milp_supplies_hydrogen():
+    from hybrid_optimisation.algorithms.milp import solve_milp
+    r = solve_milp("dispatch", "zeeland", "base", algorithm="milp")
+    a = r["annual"]
+    assert r["design_mw"]["wind"] == 795.0
+    assert r["design_mw"]["electrolyser"] == 250.0
+    assert a["h2_delivered_kt"] == 30.0
+    assert a["h2_compliance_pct"] == 100.0
+    assert a["h2_shortfall_kt"] == 0.0
+    # 30 kt at 50 kWh/kg = 1.5 TWh -> ~171 MW average, ~68% utilisation
+    assert 165 < a["electrolyser_avg_mw"] < 178
+    assert 65 < a["electrolyser_utilisation_pct"] < 72
+    assert "h2_target_kt" in relevant_parameters("dispatch", "zeeland", "milp")

@@ -54,6 +54,10 @@ export const DEFAULTS = {
   tax:25.0, ppa_price:85.0, ppa_share:70.0, h2_price:5.0, ancillary_price:9.0,
   gas_cost:58.0, carbon_cost:28.0, gearing:65.0, debt_rate:5.0, debt_tenor:15,
   unserved_penalty:300.0, bess_rte:88.0,
+  // Zeeland dispatch (report: up to 30 kt H2/yr from 250 MW electrolyser)
+  h2_target_kt:30.0, h2_storage_t:200.0, elec_min_load_pct:15.0,
+  elec_ramp_mw_h:100.0, elec_sec_kwh_kg:50.0, h2_shortfall_penalty:10.0,
+  bess_degradation:4.0,
 };
 export const CAPEX_KEYS = ["capex_pv_m","capex_wind_m","capex_bess_mw_m","capex_bess_mwh_m",
   "capex_gas_m","capex_electrolyser_m"];
@@ -142,6 +146,13 @@ export const PARAMETERS = {
   carbon_cost:["Carbon cost","€/MWh","Market"],
   unserved_penalty:["Unserved penalty","€/MWh","Plant"],
   bess_rte:["Battery RTE","%","Plant"],
+  h2_target_kt:["H2 supply target","kt/yr","Hydrogen"],
+  h2_storage_t:["H2 storage","t","Hydrogen"],
+  elec_min_load_pct:["Electrolyser min load","%","Hydrogen"],
+  elec_ramp_mw_h:["Electrolyser ramp","MW/h","Hydrogen"],
+  elec_sec_kwh_kg:["Electrolyser consumption","kWh/kg","Hydrogen"],
+  h2_shortfall_penalty:["H2 shortfall penalty","€/kg","Hydrogen"],
+  bess_degradation:["Battery degradation","€/MWh","Plant"],
 };
 
 export function relevantParameters(model="sizing", clusterKey="brzezinka", design=null) {
@@ -167,7 +178,11 @@ export function relevantParameters(model="sizing", clusterKey="brzezinka", desig
     if (can.gas) show.push("gas_cost","carbon_cost");
     if (can.bess_mw) show.push("bess_rte");
   } else if (model === "dispatch") {
-    if (has.electrolyser) show.push("h2_price");
+    if (clusterKey === "zeeland")
+      show.push("h2_price","h2_target_kt","h2_storage_t","elec_min_load_pct",
+        "elec_ramp_mw_h","elec_sec_kwh_kg","h2_shortfall_penalty",
+        "ancillary_price","bess_degradation");
+    else if (has.electrolyser) show.push("h2_price");
     if (has.gas) show.push("gas_cost","carbon_cost");
     if (firm) show.push("unserved_penalty");
     if (has.bess_mw) show.push("bess_rte");
@@ -299,7 +314,8 @@ function prepare(model, clusterKey, scenarioKey, inputs) {
   return {p, cl, sc, pv_cf, wind_cf,
     price: rawPrice.map(v=>v*sc.price),
     demand: Array(HOURS).fill(cl.firm_block),
-    ancillary: (model==="battery_stacking"||model==="sizing")
+    ancillary: (model==="battery_stacking"||model==="sizing"||
+      (model==="dispatch"&&clusterKey==="zeeland"))
       ? 0.3*p.ancillary_price*sc.ancillary : 0,
     gasUnitCost: (p.gas_cost+p.carbon_cost)*sc.fuel_carbon};
 }
@@ -618,6 +634,16 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
   const VAR=["pv_use","wind_use","gas","charge","discharge","soc","export",
     "elec","unserved","reserve","u"];
   if (algorithm==="milp_pwl") VAR.push("gas_seg1","gas_seg2","gas_seg3");
+  // Zeeland Dispatch MILP: representative operation of the report design
+  // (795 MW OranjeWind + 250 MW electrolyser supplying up to 30 kt H2/yr).
+  // Hourly electrolyser commitment/min-load/ramp, H2 storage + continuous
+  // delivery obligation, battery no-simultaneous charge/discharge, ancillary
+  // reserve competing with export for the grid connection.
+  const zeelandDispatch = model==="dispatch" && clusterKey==="zeeland" && algorithm==="milp";
+  if (zeelandDispatch) VAR.push("elec_on","batt_charge_on","h2_storage_kg",
+    "h2_delivered_kg","h2_shortfall_kg");
+  const kgPerMwh = 1000/Math.max(p.elec_sec_kwh_kg,1);
+  const h2DemandKgH = p.h2_target_kt*1e6/8760;
   const nv=VAR.length, n=6+HOURS*nv;
   const idx=(t,v)=>6+t*nv+VAR.indexOf(v);
   const c=new Float64Array(n);
@@ -629,14 +655,19 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
     c[idx(t,"export")]=-w*ctx.price[t];
     if ((cl.capex_excluded||[]).includes("wind"))
       c[idx(t,"wind_use")]=w*(cl.power_transfer_price||0);
-    c[idx(t,"elec")]=-w*h2Value;
+    c[idx(t,"elec")]=zeelandDispatch?0:-w*h2Value;
+    if (zeelandDispatch) {
+      c[idx(t,"h2_delivered_kg")]=-w*p.h2_price;
+      c[idx(t,"h2_shortfall_kg")]=w*p.h2_shortfall_penalty;
+    }
     c[idx(t,"reserve")]=-w*ancillary;
     c[idx(t,"gas")]=algorithm==="milp_pwl"?0:w*gasUnitCost;
     if (algorithm==="milp_pwl")
       [["gas_seg1",0.85],["gas_seg2",1.0],["gas_seg3",1.25]]
         .forEach(([seg,mult])=>c[idx(t,seg)]=w*gasUnitCost*mult);
     c[idx(t,"unserved")]=w*p.unserved_penalty + w*p.ppa_price;
-    c[idx(t,"charge")]=w*0.5; c[idx(t,"discharge")]=w*0.5;
+    const throughput = zeelandDispatch ? p.bess_degradation/2 : 0.5;
+    c[idx(t,"charge")]=w*throughput; c[idx(t,"discharge")]=w*throughput;
   }
   const rows=[]; // [coefs {j:v}, lo, hi]
   const add=(coefs,lo,hi)=>rows.push([coefs,lo,hi]);
@@ -668,6 +699,36 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
     const prev=t%24?idx(t-1,"soc"):idx(t+23,"soc");
     add({[idx(t,"soc")]:1,[prev]:-1,[idx(t,"charge")]:-eta,
       [idx(t,"discharge")]:1/eta},0,0);
+    if (zeelandDispatch) {
+      const elecCap=cl.electrolyser, bessCap=cl.bess_mw;
+      // electrolyser commitment: off, or between min load and rating
+      add({[idx(t,"elec")]:1,[idx(t,"elec_on")]:-elecCap},-Infinity,0);
+      add({[idx(t,"elec")]:1,[idx(t,"elec_on")]:-elecCap*p.elec_min_load_pct/100},0,Infinity);
+      // ramp limit between consecutive representative hours
+      if (t>0) {
+        add({[idx(t,"elec")]:1,[idx(t-1,"elec")]:-1},-Infinity,p.elec_ramp_mw_h);
+        add({[idx(t,"elec")]:-1,[idx(t-1,"elec")]:1},-Infinity,p.elec_ramp_mw_h);
+      }
+      // battery cannot charge and discharge in the same hour
+      add({[idx(t,"charge")]:1,[idx(t,"batt_charge_on")]:-bessCap},-Infinity,0);
+      add({[idx(t,"discharge")]:1,[idx(t,"batt_charge_on")]:bessCap},-Infinity,bessCap);
+      // ancillary reserve and export share the grid connection
+      add({[idx(t,"export")]:1,[idx(t,"reserve")]:1},-Infinity,cl.grid_cap);
+      // continuous H2 delivery obligation: delivered + shortfall = demand
+      add({[idx(t,"h2_delivered_kg")]:1,[idx(t,"h2_shortfall_kg")]:1},
+        h2DemandKgH,h2DemandKgH);
+      // H2 storage balance (cyclic over the representative period):
+      // storage_t = storage_{t-1} + production - delivered
+      const prevH2=t>0?idx(t-1,"h2_storage_kg"):idx(HOURS-1,"h2_storage_kg");
+      add({[idx(t,"h2_storage_kg")]:1,[prevH2]:-1,
+        [idx(t,"elec")]:-kgPerMwh,[idx(t,"h2_delivered_kg")]:1},0,0);
+    }
+  }
+  if (zeelandDispatch) {
+    // annual H2 supply obligation: weighted production >= target (kg/yr)
+    const prod={};
+    for (let t=0;t<HOURS;t++) prod[idx(t,"elec")]=WEIGHT*kgPerMwh;
+    add(prod,p.h2_target_kt*1e6,Infinity);
   }
   const lb=new Float64Array(n), ub=new Float64Array(n).fill(Infinity);
   const defaults=[cl.pv,cl.wind,cl.bess_mw,cl.bess_mwh,cl.gas,cl.electrolyser];
@@ -680,6 +741,12 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
     ub[idx(t,"export")]=cl.grid_cap;
     ub[idx(t,"unserved")]=ctx.demand[t];
     ub[idx(t,"u")]=1;
+    if (zeelandDispatch) {
+      ub[idx(t,"elec_on")]=1; ub[idx(t,"batt_charge_on")]=1;
+      ub[idx(t,"h2_storage_kg")]=p.h2_storage_t*1000;
+      ub[idx(t,"h2_delivered_kg")]=h2DemandKgH;
+      ub[idx(t,"h2_shortfall_kg")]=h2DemandKgH;
+    }
   }
   // build CPLEX LP text
   const fmt=v=>Number(v.toPrecision(12)).toString();
@@ -702,7 +769,10 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
   }
   if (algorithm!=="lp_relaxation") {
     lp+="Generals\n";
-    for (let t=0;t<HOURS;t++) lp+=` x${idx(t,"u")}`;
+    for (let t=0;t<HOURS;t++) {
+      lp+=` x${idx(t,"u")}`;
+      if (zeelandDispatch) lp+=` x${idx(t,"elec_on")} x${idx(t,"batt_charge_on")}`;
+    }
     lp+="\n";
   }
   lp+="End\n";
@@ -722,12 +792,16 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
   const capture=exportSum>0
     ? series.export.reduce((s,v,t)=>s+v*ctx.price[t],0)/exportSum : NaN;
   const share=p.ppa_share/100;
+  const h2DeliveredKg=zeelandDispatch?annual(series.h2_delivered_kg):elecMwh*20;
+  const h2ShortfallKg=zeelandDispatch?annual(series.h2_shortfall_kg):0;
   const revenue=(exportMwh*(share*p.ppa_price+(1-share)*(Number.isNaN(capture)?0:capture))
-    + served*p.ppa_price + elecMwh*h2Value
+    + served*p.ppa_price + (zeelandDispatch?h2DeliveredKg*p.h2_price:elecMwh*h2Value)
     + annual(series.reserve)*ancillary)/1e6;
   const excluded=cl.capex_excluded||[];
   const fuelCarbon=annual(series.gas)*gasUnitCost/1e6 +
-    (excluded.includes("wind")?annual(series.wind_use)*(cl.power_transfer_price||0)/1e6:0);
+    (excluded.includes("wind")?annual(series.wind_use)*(cl.power_transfer_price||0)/1e6:0) +
+    (zeelandDispatch?(h2ShortfallKg*p.h2_shortfall_penalty +
+      (annual(series.charge)+annual(series.discharge))*p.bess_degradation/2)/1e6:0);
   const capex=CAP.reduce((s,k,i)=>s+(excluded.includes(k)?0:caps[k]*p[CAPEX_KEYS[i]]),0);
   const useful=served+exportMwh+elecMwh;
   const fin=finance(p,capex,revenue,fuelCarbon,useful);
@@ -736,13 +810,30 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
     solver:`${algorithm} (HiGHS), 288 representative hours weighted to 8,760`,
     design_mw:Object.fromEntries(CAP.map(k=>[k,round(caps[k],1)])),
     annual:annualBlock(potential,usedRen,exportMwh,served,annual(ctx.demand),
-      elecMwh,elecMwh*20/1e6,annual(series.gas),annual(series.discharge),
+      elecMwh,(zeelandDispatch?h2DeliveredKg/1e6:elecMwh*20/1e6),annual(series.gas),annual(series.discharge),
       caps.bess_mwh,capture),
     finance_eur_m:fin,
     dispatch_avg_day:avgDay(series),
     assumptions:"Synthetic profiles/prices; Design MW defaults to report capacities and is editable (caps in Sizing, exact design otherwise); capex/finance are editable screening assumptions.",
     _cashflow:fin.annual_cashflow,
   };
+  if (zeelandDispatch) {
+    const avgElec=series.elec.reduce((a,b)=>a+b,0)/HOURS;
+    Object.assign(out.annual,{
+      h2_produced_kt:round(elecMwh*kgPerMwh/1e6,1),
+      h2_delivered_kt:round(h2DeliveredKg/1e6,1),
+      h2_shortfall_kt:round(h2ShortfallKg/1e6,2),
+      h2_compliance_pct:round(100*h2DeliveredKg/Math.max(p.h2_target_kt*1e6,1),1),
+      electrolyser_avg_mw:round(avgElec,1),
+      electrolyser_utilisation_pct:cl.electrolyser?round(100*avgElec/cl.electrolyser,1):null,
+      h2_storage_max_t:round(Math.max(...series.h2_storage_kg)/1000,1),
+      ancillary_reserve_mwh:round(annual(series.reserve),0),
+    });
+    out.dispatch_avg_day.h2_storage_t=Array.from({length:24},(_,h)=>{
+      let s=0; for(let d=0;d<12;d++) s+=series.h2_storage_kg[d*24+h];
+      return round(s/12/1000,1); });
+    out.solver="MILP dispatch (HiGHS): electrolyser commitment/min-load/ramp, H2 storage + 30 kt/yr supply obligation, battery + ancillary reserve; 288 representative hours weighted to 8,760";
+  }
   if (model==="ems_performance") out.kpi_deviation={
     note:"Actual = -8% renewable yield, battery RTE 88%->82%, 4% extra downtime (assumed derates)",
     renewable_yield_deviation_pct:-8.0, battery_rte_forecast_pct:p.bess_rte,
