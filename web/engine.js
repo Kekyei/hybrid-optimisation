@@ -641,7 +641,7 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
   // reserve competing with export for the grid connection.
   const zeelandDispatch = model==="dispatch" && clusterKey==="zeeland" && algorithm==="milp";
   if (zeelandDispatch) VAR.push("elec_on","batt_charge_on","h2_storage_kg",
-    "h2_delivered_kg","h2_shortfall_kg");
+    "h2_delivered_kg","h2_shortfall_kg","h2_excess_kg");
   const kgPerMwh = 1000/Math.max(p.elec_sec_kwh_kg,1);
   const h2DemandKgH = p.h2_target_kt*1e6/8760;
   const nv=VAR.length, n=6+HOURS*nv;
@@ -720,8 +720,11 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
       // H2 storage balance (cyclic over the representative period):
       // storage_t = storage_{t-1} + production - delivered
       const prevH2=t>0?idx(t-1,"h2_storage_kg"):idx(HOURS-1,"h2_storage_kg");
+      // excess H2 (spot/vent at EUR 0) keeps small-storage cases feasible:
+      // shortfall is reported instead of an infeasible model
       add({[idx(t,"h2_storage_kg")]:1,[prevH2]:-1,
-        [idx(t,"elec")]:-kgPerMwh,[idx(t,"h2_delivered_kg")]:1},0,0);
+        [idx(t,"elec")]:-kgPerMwh,[idx(t,"h2_delivered_kg")]:1,
+        [idx(t,"h2_excess_kg")]:1},0,0);
     }
   }
   if (zeelandDispatch) {

@@ -42,7 +42,7 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
     zeeland_dispatch = model == "dispatch" and cluster_key == "zeeland" and algorithm == "milp"
     if zeeland_dispatch:
         VAR = VAR + ["elec_on", "batt_charge_on", "h2_storage_kg",
-                     "h2_delivered_kg", "h2_shortfall_kg"]
+                     "h2_delivered_kg", "h2_shortfall_kg", "h2_excess_kg"]
     kg_per_mwh = 1000.0 / max(p["elec_sec_kwh_kg"], 1.0)
     h2_demand_kg_h = p["h2_target_kt"] * 1e6 / 8760.0
     n = 6 + HOURS * len(VAR)
@@ -127,8 +127,11 @@ def solve_milp(model="sizing", cluster_key="brzezinka", scenario_key="base", inp
                 h2_demand_kg_h, h2_demand_kg_h)
             # H2 storage balance, cyclic over the representative period
             prev_h2 = idx(t - 1, "h2_storage_kg") if t > 0 else idx(HOURS - 1, "h2_storage_kg")
+            # excess H2 (spot/vent at EUR 0) keeps small-storage cases
+            # feasible: shortfall is reported, not an infeasible model
             add({idx(t, "h2_storage_kg"): 1, prev_h2: -1,
-                 idx(t, "elec"): -kg_per_mwh, idx(t, "h2_delivered_kg"): 1}, 0, 0)
+                 idx(t, "elec"): -kg_per_mwh, idx(t, "h2_delivered_kg"): 1,
+                 idx(t, "h2_excess_kg"): 1}, 0, 0)
     if zeeland_dispatch:
         # annual H2 supply obligation: weighted production >= target (kg/yr)
         add({idx(t, "elec"): WEIGHT * kg_per_mwh for t in range(HOURS)},

@@ -52,3 +52,11 @@ def test_zeeland_dispatch_milp_supplies_hydrogen():
     assert 165 < a["electrolyser_avg_mw"] < 178
     assert 65 < a["electrolyser_utilisation_pct"] < 72
     assert "h2_target_kt" in relevant_parameters("dispatch", "zeeland", "milp")
+
+
+def test_zeeland_dispatch_small_storage_reports_shortfall():
+    from hybrid_optimisation.algorithms.milp import solve_milp
+    r = solve_milp("dispatch", "zeeland", "base", {"h2_storage_t": 20},
+                   algorithm="milp")
+    assert r["annual"]["h2_compliance_pct"] < 100.0
+    assert r["annual"]["h2_shortfall_kt"] > 0
