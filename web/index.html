@@ -1044,9 +1044,9 @@ $("target-solve").onclick=async()=>{
       out.innerHTML=`<p class="target-answer">${L.label} = `+
         `${fmt(r.requiredValue,L.digits)} ${L.unit}</p>`+table([
         ["Achieved",`${T.label} ${fmt(r.achieved,T.digits)} ${T.unit}`],
-        ["Design",`Solar ${fmt(d.pv,1)} · Wind ${fmt(d.wind,1)} · `+
+        ["Design",`Solar ${fmt(d.pv,1)} MW · Wind ${fmt(d.wind,1)} MW · `+
           `Battery ${fmt(d.bess_mw,1)} MW / ${fmt(d.bess_mwh,1)} MWh · `+
-          `Gas ${fmt(d.gas,1)} · Electrolyser ${fmt(d.electrolyser,1)} MW`],
+          `Gas ${fmt(d.gas,1)} MW · Electrolyser ${fmt(d.electrolyser,1)} MW`],
         ["Project NPV",eur(f.project_npv)],
         ["Revenue /yr",eur(f.revenue)],
         ["Export",fmt(a.export_twh,3)+" TWh/yr"],
