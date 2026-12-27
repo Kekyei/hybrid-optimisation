@@ -382,7 +382,7 @@
 import {solve, relevantParameters,
   addableParameters, PARAMETERS, DEFAULTS, DESIGN_FIELDS, reportDesign,
   MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES,
-  CLUSTER_PARAM_DEFAULTS} from "./engine.js?v=20";
+  CLUSTER_PARAM_DEFAULTS} from "./engine.js?v=21";
 
 const MODEL_OPTS=[["dispatch","Dispatch"],["investment","Investment"],
   ["battery_stacking","Battery"],["ppa_portfolio","PPA"]];
@@ -613,27 +613,36 @@ function renderCashflow(cf){
   cashflowChartInst=ensureChart($("cashflow"),cashflowChartInst);
   if(cashflowChartInst) cashflowChartInst.setOption(cashflowOption(cf,chartTheme()),true);
 }
-function renderSchedule(d){
+function renderSchedule(d,design){
   const mw=v=>fmt(v,1)+" MW";
-  let h="<table><thead><tr><th>Hour</th><th>Wind available</th><th>Solar available</th>"+
-    "<th>Electrolyser</th><th>Export</th><th>Curtailment</th><th>Revenue</th></tr></thead><tbody>";
-  for(let i=0;i<24;i++){
-    h+=`<tr><td>${String(i).padStart(2,"0")}:00</td><td>${mw(d.wind_available[i])}</td>`+
-      `<td>${mw(d.solar_available[i])}</td><td>${mw(d.elec[i])}</td><td>${mw(d.export[i])}</td>`+
-      `<td>${mw(d.curtailment[i])}</td><td>€${fmt(d.revenue_eur[i],0)}/h</td></tr>`;
+  // Only resources that exist in the current design get a column.
+  const cols=[["Hour",i=>String(i).padStart(2,"0")+":00"]];
+  if(design.wind>0) cols.push(["Wind available",i=>mw(d.wind_available[i])]);
+  if(design.pv>0) cols.push(["Solar available",i=>mw(d.solar_available[i])]);
+  if(design.electrolyser>0) cols.push(["Electrolyser",i=>mw(d.elec[i])]);
+  if(design.bess_mw>0&&design.bess_mwh>0){
+    cols.push(["Battery charge",i=>mw(d.charge[i])]);
+    cols.push(["Battery discharge",i=>mw(d.discharge[i])]);
   }
+  if(design.gas>0) cols.push(["Gas",i=>mw(d.gas[i])]);
+  cols.push(["Export",i=>mw(d.export[i])]);
+  cols.push(["Curtailment",i=>mw(d.curtailment[i])]);
+  cols.push(["Revenue",i=>"€"+fmt(d.revenue_eur[i],0)+"/h"]);
+  let h="<table><thead><tr>"+cols.map(c=>`<th>${c[0]}</th>`).join("")+"</tr></thead><tbody>";
+  for(let i=0;i<24;i++) h+="<tr>"+cols.map(c=>`<td>${c[1](i)}</td>`).join("")+"</tr>";
   $("schedule").innerHTML=h+"</tbody></table>";
 }
 function renderCharts(r){
   const model=$("model").value;
   $("schedule-card").hidden=model!=="dispatch";
+  $("cashflow-card").hidden=model==="dispatch";
   // Investment: cash flow first, average day dispatch at the bottom.
   $("cashflow-card").style.order=model==="investment"?1:3;
   $("dispatch-card").style.order=model==="investment"?2:1;
   $("schedule-card").style.order=2;
   renderDispatch(r.dispatch_avg_day);
-  if(model==="dispatch") renderSchedule(r.dispatch_avg_day);
-  renderCashflow(r.cashflow);
+  if(model==="dispatch") renderSchedule(r.dispatch_avg_day,r.design_mw);
+  if(model!=="dispatch") renderCashflow(r.cashflow);
   requestAnimationFrame(resizeCharts);
 }
 function resizeCharts(){
