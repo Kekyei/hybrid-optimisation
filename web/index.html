@@ -41,6 +41,9 @@
   .col>.card{margin:0!important}
   .grow{flex:1;display:flex;flex-direction:column}
   #chart{width:100%;height:320px}
+  .schedule-wrap{max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+  .schedule-wrap table{min-width:640px}
+  .schedule-wrap th{position:sticky;top:0;background:var(--surface);z-index:1;font-size:12px;color:var(--muted)}
   #cashflow{flex:1;width:100%;min-height:240px}
   .chart-fallback{display:flex;align-items:center;justify-content:center;height:100%;
     min-height:240px;margin:0;color:var(--muted);font-size:13px;text-align:center;padding:16px}
@@ -200,9 +203,11 @@
     </div>
     <div class="col">
       <div class="kpis" id="kpis"></div>
-      <div class="card"><h2>Average day dispatch</h2>
+      <div class="card" id="dispatch-card"><h2>Average day dispatch</h2>
         <div id="chart" role="img" aria-label="Average day dispatch, megawatts by hour of day. Hover to inspect values."></div></div>
-      <div class="card grow"><h2>Cash flow</h2><div id="cashflow" role="img" aria-label="Cash flow, million euro per year by project year. Hover to inspect values."></div><div class="legend" id="cf-legend"></div></div>
+      <div class="card" id="schedule-card" hidden><h2>Operating schedule — average day</h2>
+        <div class="schedule-wrap"><div id="schedule"></div></div></div>
+      <div class="card grow" id="cashflow-card"><h2>Cash flow</h2><div id="cashflow" role="img" aria-label="Cash flow, million euro per year by project year. Hover to inspect values."></div><div class="legend" id="cf-legend"></div></div>
     </div>
     <div class="col">
       <div class="card"><h2>Design</h2><div id="design"></div></div>
@@ -377,7 +382,7 @@
 import {solve, relevantParameters,
   addableParameters, PARAMETERS, DEFAULTS, DESIGN_FIELDS, reportDesign,
   MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES,
-  CLUSTER_PARAM_DEFAULTS} from "./engine.js?v=19";
+  CLUSTER_PARAM_DEFAULTS} from "./engine.js?v=20";
 
 const MODEL_OPTS=[["dispatch","Dispatch"],["investment","Investment"],
   ["battery_stacking","Battery"],["ppa_portfolio","PPA"]];
@@ -608,7 +613,29 @@ function renderCashflow(cf){
   cashflowChartInst=ensureChart($("cashflow"),cashflowChartInst);
   if(cashflowChartInst) cashflowChartInst.setOption(cashflowOption(cf,chartTheme()),true);
 }
-function renderCharts(r){ renderDispatch(r.dispatch_avg_day); renderCashflow(r.cashflow); }
+function renderSchedule(d){
+  const mw=v=>fmt(v,1)+" MW";
+  let h="<table><thead><tr><th>Hour</th><th>Wind available</th><th>Solar available</th>"+
+    "<th>Electrolyser</th><th>Export</th><th>Curtailment</th><th>Revenue</th></tr></thead><tbody>";
+  for(let i=0;i<24;i++){
+    h+=`<tr><td>${String(i).padStart(2,"0")}:00</td><td>${mw(d.wind_available[i])}</td>`+
+      `<td>${mw(d.solar_available[i])}</td><td>${mw(d.elec[i])}</td><td>${mw(d.export[i])}</td>`+
+      `<td>${mw(d.curtailment[i])}</td><td>€${fmt(d.revenue_eur[i],0)}/h</td></tr>`;
+  }
+  $("schedule").innerHTML=h+"</tbody></table>";
+}
+function renderCharts(r){
+  const model=$("model").value;
+  $("schedule-card").hidden=model!=="dispatch";
+  // Investment: cash flow first, average day dispatch at the bottom.
+  $("cashflow-card").style.order=model==="investment"?1:3;
+  $("dispatch-card").style.order=model==="investment"?2:1;
+  $("schedule-card").style.order=2;
+  renderDispatch(r.dispatch_avg_day);
+  if(model==="dispatch") renderSchedule(r.dispatch_avg_day);
+  renderCashflow(r.cashflow);
+  requestAnimationFrame(resizeCharts);
+}
 function resizeCharts(){
   for(const ch of [dispatchChart,cashflowChartInst])
     if(ch&&!ch.isDisposed()&&ch.getDom().clientWidth>0) ch.resize();

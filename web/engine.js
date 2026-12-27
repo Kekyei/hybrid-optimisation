@@ -275,11 +275,15 @@ function annualBlock(potential, usedRen, exportMwh, served, demandAnnual, elecMw
     co2_kt:round(gasMwh*0.37/1000,1),
   };
 }
-function avgDay(series) {
+function avgDay(series, extra={}) {
   const out={};
   for (const v of ["pv_use","wind_use","gas","charge","discharge","export","elec"]) {
     out[v]=Array.from({length:24},(_,h)=>{
       let s=0; for(let d=0;d<12;d++) s+=series[v][d*24+h]; return round(s/12,1); });
+  }
+  for (const [v,arr] of Object.entries(extra)) {
+    out[v]=Array.from({length:24},(_,h)=>{
+      let s=0; for(let d=0;d<12;d++) s+=arr[d*24+h]; return round(s/12,1); });
   }
   return out;
 }
@@ -600,7 +604,14 @@ function solveMilp(model, clusterKey, scenarioKey, inputs, algorithm, highs) {
       elecMwh,h2DeliveredKg/1e6,annual(series.gas),annual(series.discharge),
       caps.bess_mwh,capture),
     finance_eur_m:fin,
-    dispatch_avg_day:avgDay(series),
+    dispatch_avg_day:avgDay(series,{
+      wind_available:ctx.wind_cf.map(v=>v*caps.wind),
+      solar_available:ctx.pv_cf.map(v=>v*caps.pv),
+      curtailment:ctx.pv_cf.map((v,t)=>v*caps.pv+ctx.wind_cf[t]*caps.wind
+        -series.pv_use[t]-series.wind_use[t]),
+      price:ctx.price,
+      revenue_eur:series.export.map((v,t)=>v*ctx.price[t]),
+    }),
     assumptions:"Synthetic profiles/prices; Design MW defaults to report capacities and is editable (exact fixed design); capex/finance are editable screening assumptions.",
     _cashflow:fin.annual_cashflow,
   };

@@ -385,8 +385,15 @@ def solve_milp(model="dispatch", cluster_key="brzezinka", scenario_key="base", i
             dscr=round(cf / debt_service, 2) if debt_service else None,
             payback_years=round(capex / cf, 1) if cf > 0 else None,
         ),
-        dispatch_avg_day={v: [round(float(series[v][h::24].mean()), 1) for h in range(24)]
+        dispatch_avg_day={**{v: [round(float(series[v][h::24].mean()), 1) for h in range(24)]
                           for v in ["pv_use", "wind_use", "gas", "charge", "discharge", "export", "elec"]},
+                          **{v: [round(float(arr[h::24].mean()), 1) for h in range(24)] for v, arr in {
+                              "wind_available": wind_cf * caps["wind"],
+                              "solar_available": pv_cf * caps["pv"],
+                              "curtailment": pv_cf * caps["pv"] + wind_cf * caps["wind"]
+                                             - series["pv_use"] - series["wind_use"],
+                              "price": price,
+                              "revenue_eur": series["export"] * price}.items()}},
         assumptions="Synthetic profiles/prices; report capacities where named; capex/finance are editable screening assumptions.",
     )
     out["annual"]["ancillary_reserve_mwh"] = round(annual(series["reserve"]), 0)
