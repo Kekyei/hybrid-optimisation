@@ -44,11 +44,10 @@
   #schedule-card{flex:1;display:flex;flex-direction:column}
   .schedule-wrap{flex:1;overflow-x:auto;overflow-y:visible;border:1px solid var(--border);border-radius:8px}
   .schedule-wrap table{min-width:640px}
-  /* Dispatch page ends where content ends: no stretched white space */
-  body[data-model="dispatch"] main{align-items:start}
-  body[data-model="dispatch"] #params-card,
-  body[data-model="dispatch"] #finance-card{flex:none}
-  body[data-model="dispatch"] #schedule-card{flex:none}
+  /* Dispatch: schedule card lines up with Parameters; table scrolls inside */
+  body[data-model="dispatch"] .col{min-height:0}
+  body[data-model="dispatch"] #schedule-card{flex:1;min-height:0}
+  body[data-model="dispatch"] .schedule-wrap{flex:1;min-height:0;overflow-y:auto}
   body[data-model="dispatch"] #chart{height:240px}
   body[data-model="dispatch"] .schedule-wrap td,
   body[data-model="dispatch"] .schedule-wrap th{padding:3px 8px}
@@ -391,7 +390,7 @@
 import {solve, relevantParameters,
   addableParameters, PARAMETERS, DEFAULTS, DESIGN_FIELDS, reportDesign,
   MODELS, CLUSTERS, SCENARIOS, ALGORITHMS, ALGORITHM_NOTES,
-  CLUSTER_PARAM_DEFAULTS} from "./engine.js?v=26";
+  CLUSTER_PARAM_DEFAULTS} from "./engine.js?v=27";
 
 const MODEL_OPTS=[["dispatch","Dispatch"],["investment","Investment"],
   ["battery_stacking","Battery"],["ppa_portfolio","PPA"]];
